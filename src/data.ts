@@ -34,11 +34,30 @@ export type VillageNews = {
   id: string;
   title: string;
   excerpt: string;
+  body: string;
   category: string;
   published_at: string;
   read_time: number;
   image_url: string;
+  image_path: string | null;
 };
+
+export type NewVillageNews = Pick<
+  VillageNews,
+  | "title"
+  | "excerpt"
+  | "body"
+  | "category"
+  | "published_at"
+  | "read_time"
+  | "image_url"
+  | "image_path"
+>;
+
+export type VillageNewsPreview = Pick<
+  VillageNews,
+  "id" | "title" | "excerpt" | "category" | "published_at" | "read_time" | "image_url"
+>;
 
 export type UmkmProduct = {
   id: string;
@@ -77,7 +96,7 @@ export type DashboardData = {
   subdistricts: Subdistrict[];
   villages: Village[];
   announcements: Announcement[];
-  news: VillageNews[];
+  news: VillageNewsPreview[];
   products: UmkmProduct[];
   shifts: PoskamlingShift[];
 };
@@ -116,7 +135,14 @@ export const supabase =
 const announcementFields = "id,title,body,category,published_at,is_pinned,image_url,image_path,attachment_url,attachment_path,attachment_name";
 const announcementImageBucket = "announcement-images";
 const announcementFileBucket = "announcement-files";
+const villageNewsImageBucket = "village-news-images";
+const villageNewsFields = "id,title,excerpt,body,category,published_at,read_time,image_url,image_path";
 const announcementImageTypes: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+const villageNewsImageTypes: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
@@ -154,6 +180,104 @@ export async function fetchAnnouncements(): Promise<Announcement[]> {
     .order("published_at", { ascending: false });
   if (error) throw error;
   return data ?? [];
+}
+
+export async function fetchVillageNews(): Promise<VillageNews[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("village_news")
+    .select(villageNewsFields)
+    .order("published_at", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function createVillageNews(news: NewVillageNews): Promise<VillageNews> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("village_news")
+    .insert({ ...news, village_id: null })
+    .select(villageNewsFields)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateVillageNews(
+  id: string,
+  news: NewVillageNews,
+): Promise<VillageNews> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("village_news")
+    .update(news)
+    .eq("id", id)
+    .select(villageNewsFields)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteVillageNews(id: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { error } = await supabase
+    .from("village_news")
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .single();
+  if (error) throw error;
+}
+
+export async function uploadVillageNewsImage(file: File): Promise<{ path: string; url: string }> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const extension = villageNewsImageTypes[file.type];
+  if (!extension) {
+    throw new Error("Format gambar berita harus JPG, PNG, atau WebP.");
+  }
+  if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+    throw new Error("Ukuran gambar berita harus lebih dari 0 dan maksimal 5 MB.");
+  }
+
+  const path = `news/${createStorageObjectId()}.${extension}`;
+  const { error } = await supabase.storage
+    .from(villageNewsImageBucket)
+    .upload(path, file, {
+      cacheControl: "3600",
+      contentType: file.type,
+      upsert: false,
+    });
+  if (error) throw error;
+
+  const { data } = supabase.storage.from(villageNewsImageBucket).getPublicUrl(path);
+  return { path, url: data.publicUrl };
+}
+
+export async function deleteVillageNewsImage(path: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  if (!path.startsWith("news/")) {
+    throw new Error("Lokasi gambar berita tidak valid.");
+  }
+
+  const { error } = await supabase.storage.from(villageNewsImageBucket).remove([path]);
+  if (error) throw error;
 }
 
 export function getAnnouncementImageDownloadUrl(path: string): string {
@@ -342,7 +466,7 @@ export async function fetchDashboardData(): Promise<DashboardData> {
   const newsQuery = supabase
     .from("village_news")
     .select("id,title,excerpt,category,published_at,read_time,image_url")
-    .in("village_id", villageIds);
+    .or(`village_id.is.null,village_id.in.(${villageIds.join(",")})`);
   const productsQuery = supabase
     .from("umkm_products")
     .select("id,name,category,price,seller_name,image_url")

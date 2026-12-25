@@ -20,7 +20,7 @@ Dashboard hanya membaca data dari Supabase. Kredensial Supabase harus tersedia d
 
 Jalankan `supabase/schema.sql`, lalu `supabase/seed_tuban.sql` di SQL Editor. Seed idempoten tersebut memuat 20 kecamatan dan 328 desa/kelurahan berdasarkan data wilayah.id yang diperbarui 2025-07-04.
 
-Dashboard membaca data dari tabel `announcements`, `village_news`, `umkm_products`, dan `poskamling_shifts`. Untuk menyiapkan hak akses dan fitur pengumuman pada proyek yang sudah berjalan, jalankan ulang `supabase/schema.sql` di SQL Editor. Akun `dartosuprobo@gmail.com` akan menjadi superadmin setelah alamat emailnya terverifikasi. Akun baru mendapat role `user`.
+Dashboard membaca data dari tabel `announcements`, `village_news`, `umkm_products`, dan `poskamling_shifts`. Untuk menyiapkan hak akses, fitur pengumuman, serta fitur berita pada proyek yang sudah berjalan, jalankan ulang `supabase/schema.sql` di SQL Editor. Akun `dartosuprobo@gmail.com` akan menjadi superadmin setelah alamat emailnya terverifikasi. Akun baru mendapat role `user`.
 
 Untuk memberi role admin kepada akun lain, jalankan perintah berikut di SQL Editor setelah akun tersebut terdaftar dan emailnya terverifikasi, lalu ganti alamat emailnya:
 
@@ -33,7 +33,9 @@ where lower(email) = lower('email-admin@contoh.id')
 on conflict (user_id) do update set role = 'admin';
 ```
 
-Hanya akun dengan role `admin` atau `superadmin` yang dapat mengelola pengumuman. Pembatasan tulis dan bucket Storage diberlakukan oleh Row Level Security di Supabase, bukan hanya oleh antarmuka. Gambar JPG, PNG, atau WebP serta lampiran PDF maksimal 5 MB dapat diunggah; berkas dapat dibaca publik.
+Hanya akun dengan role `admin` atau `superadmin` yang dapat mengelola pengumuman dan berita. Pengunjung dapat membaca artikel dan melihat gambar berita. Pembatasan tulis dan bucket Storage diberlakukan oleh Row Level Security di Supabase, bukan hanya oleh antarmuka. Gambar JPG, PNG, atau WebP serta lampiran PDF pengumuman maksimal 5 MB dapat diunggah; berkas dapat dibaca publik.
+
+Fitur berita mencakup daftar dan detail artikel, ringkasan, kategori, tanggal terbit, estimasi waktu baca, serta unggah gambar JPG/PNG/WebP hingga 5 MB.
 
 Fitur Absensi memerlukan akun yang sudah masuk, tetapi tidak lagi meminta passkey atau verifikasi biometrik. Passkey yang sebelumnya didaftarkan tidak perlu dihapus; fitur Absensi tidak menggunakannya. Check-in/check-out dan waktu dicatat oleh fungsi Supabase, sementara setiap pengguna hanya dapat membaca riwayat miliknya sendiri. Jalankan ulang `supabase/schema.sql` agar fungsi pencatatan mengizinkan sesi login biasa.
 

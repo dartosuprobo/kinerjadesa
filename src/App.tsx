@@ -35,26 +35,34 @@ import {
 } from "lucide-react";
 import {
   createAnnouncement,
+  createVillageNews,
   deleteAnnouncement,
   deleteAnnouncementFile,
   deleteAnnouncementImage,
+  deleteVillageNews,
+  deleteVillageNewsImage,
   fetchAttendanceRecords,
   fetchAnnouncements,
   fetchDashboardData,
+  fetchVillageNews,
   fetchUserRole,
   getAnnouncementFileDownloadUrl,
   getAnnouncementImageDownloadUrl,
   supabase,
   submitAttendanceAction,
+  uploadVillageNewsImage,
   uploadAnnouncementFile,
   uploadAnnouncementImage,
   updateAnnouncement,
+  updateVillageNews,
   type Announcement,
   type AttendanceAction,
   type AttendanceRecord,
   type DashboardData,
   type NewAnnouncement,
+  type NewVillageNews,
   type UserRole,
+  type VillageNews,
 } from "./data";
 
 const navigation = [
@@ -354,6 +362,11 @@ function App() {
             />
           ) : activeModule === "Pengumuman" ? (
             <AnnouncementManager
+              canManage={authRole === "admin" || authRole === "superadmin"}
+              onBack={() => chooseModule("Beranda")}
+            />
+          ) : activeModule === "Berita" ? (
+            <NewsManager
               canManage={authRole === "admin" || authRole === "superadmin"}
               onBack={() => chooseModule("Beranda")}
             />
@@ -739,11 +752,29 @@ function Dashboard({
         </section>
 
         <section className="section-block news-card" id="berita">
-          <SectionHeading eyebrow="CERITA DARI DESA" title="Berita terbaru" action="Lihat semua" />
+          <SectionHeading
+            eyebrow="CERITA DARI DESA"
+            title="Berita terbaru"
+            action="Semua berita"
+            onAction={() => onChooseModule("Berita")}
+          />
           <div className="news-list">
             {data.news.slice(0, 3).map((item, index) => (
-              <article className="news-item" key={item.id}>
-                <img src={item.image_url} alt="" className={`news-image news-image-${index}`} />
+              <article
+                className="news-item news-home-open"
+                key={item.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Buka berita: ${item.title}`}
+                onClick={() => onChooseModule("Berita")}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onChooseModule("Berita");
+                  }
+                }}
+              >
+                {item.image_url && <img src={item.image_url} alt="" className={`news-image news-image-${index}`} loading="lazy" />}
                 <div className="news-copy">
                   <span className="news-category">{item.category}</span>
                   <h3>{item.title}</h3>
@@ -1315,6 +1346,348 @@ function AnnouncementManager({
               {saving ? "Menghapus..." : "Hapus"}
             </button>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NewsManager({
+  canManage,
+  onBack,
+}: {
+  canManage: boolean;
+  onBack: () => void;
+}) {
+  const [news, setNews] = useState<VillageNews[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [editingNews, setEditingNews] = useState<VillageNews | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<VillageNews | null>(null);
+  const [selectedNews, setSelectedNews] = useState<VillageNews | null>(null);
+  const today = new Date();
+  const todayInputValue = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0"),
+  ].join("-");
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchVillageNews()
+      .then((items) => {
+        if (active) setNews(items);
+      })
+      .catch((error: unknown) => {
+        if (active) setErrorMessage(`Berita gagal dimuat: ${getErrorMessage(error)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
+
+  useEffect(() => {
+    if (!selectedNews) return;
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setSelectedNews(null);
+    }
+
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [selectedNews]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const body = String(formData.get("body") ?? "").trim();
+    const wordCount = body.split(/\s+/).filter(Boolean).length;
+    const newsItem: NewVillageNews = {
+      title: String(formData.get("title") ?? "").trim(),
+      excerpt: String(formData.get("excerpt") ?? "").trim(),
+      body,
+      category: String(formData.get("category") ?? ""),
+      published_at: String(formData.get("published_at") ?? ""),
+      read_time: Math.max(1, Math.ceil(wordCount / 200)),
+      image_url: editingNews?.image_url ?? "",
+      image_path: editingNews?.image_path ?? null,
+    };
+    const imageValue = formData.get("image");
+    const imageFile = imageValue instanceof File && imageValue.size > 0 ? imageValue : null;
+    const removeCurrentImage = formData.get("remove_image") === "on";
+
+    if (!newsItem.title || !newsItem.excerpt || !newsItem.body) {
+      setErrorMessage("Judul, ringkasan, dan isi berita wajib diisi.");
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    let uploadedImage: { path: string; url: string } | null = null;
+    let newsSaved = false;
+    const wasEditing = Boolean(editingNews);
+    try {
+      if (imageFile) {
+        uploadedImage = await uploadVillageNewsImage(imageFile);
+        newsItem.image_path = uploadedImage.path;
+        newsItem.image_url = uploadedImage.url;
+      } else if (removeCurrentImage) {
+        newsItem.image_path = null;
+        newsItem.image_url = "";
+      }
+
+      if (editingNews) {
+        await updateVillageNews(editingNews.id, newsItem);
+      } else {
+        await createVillageNews(newsItem);
+      }
+      newsSaved = true;
+
+      const oldImagePath = editingNews?.image_path;
+      if (oldImagePath && oldImagePath !== newsItem.image_path) {
+        try {
+          await deleteVillageNewsImage(oldImagePath);
+        } catch (error: unknown) {
+          setErrorMessage(`Berita tersimpan, tetapi gambar lama gagal dihapus: ${getErrorMessage(error)}`);
+        }
+      }
+
+      form.reset();
+      setEditingNews(null);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage(wasEditing ? "Berita berhasil diperbarui." : "Berita berhasil diterbitkan.");
+    } catch (error: unknown) {
+      let message = `Berita gagal disimpan: ${getErrorMessage(error)}`;
+      if (uploadedImage && !newsSaved) {
+        try {
+          await deleteVillageNewsImage(uploadedImage.path);
+        } catch (cleanupError: unknown) {
+          message += ` Gambar yang terunggah gagal dibersihkan: ${getErrorMessage(cleanupError)}`;
+        }
+      }
+      setErrorMessage(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      const deleted = deleteTarget;
+      await deleteVillageNews(deleted.id);
+      setDeleteTarget(null);
+      if (editingNews?.id === deleted.id) setEditingNews(null);
+      if (selectedNews?.id === deleted.id) setSelectedNews(null);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage("Berita berhasil dihapus.");
+      if (deleted.image_path) {
+        try {
+          await deleteVillageNewsImage(deleted.image_path);
+        } catch (error: unknown) {
+          setErrorMessage(`Berita terhapus, tetapi gambar gagal dibersihkan: ${getErrorMessage(error)}`);
+        }
+      }
+    } catch (error: unknown) {
+      setErrorMessage(`Berita gagal dihapus: ${getErrorMessage(error)}`);
+      setDeleteTarget(null);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="announcement-manager news-manager">
+      <div className="module-breadcrumb"><button onClick={onBack}>Beranda</button><ChevronRight size={14} /><strong>Berita</strong></div>
+      <section className="module-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">KABAR TERKINI</span>
+          <h1>Berita Desa</h1>
+          <p>Kegiatan, program, dan cerita terbaru dari desa-desa di Kabupaten Tuban.</p>
+        </div>
+        <div className="module-art"><span><BookOpen size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      {canManage ? (
+        <section className="announcement-editor">
+          <div className="announcement-editor-heading">
+            <span className="module-info-icon"><BookOpen size={17} /></span>
+            <div><h2>{editingNews ? "Ubah berita" : "Tulis berita"}</h2><p>Berita yang diterbitkan dapat dibaca oleh warga.</p></div>
+          </div>
+          <form className="announcement-form" key={editingNews?.id ?? "new-news"} onSubmit={handleSubmit}>
+            <label className="announcement-field">
+              <span>Judul</span>
+              <input name="title" type="text" maxLength={180} defaultValue={editingNews?.title ?? ""} placeholder="Contoh: Desa menggelar kerja bakti bersama" required />
+            </label>
+            <div className="announcement-fields-row">
+              <label className="announcement-field">
+                <span>Kategori</span>
+                <select name="category" defaultValue={editingNews?.category ?? "Kegiatan"}>
+                  <option>Kegiatan</option>
+                  <option>Pembangunan</option>
+                  <option>Pelayanan</option>
+                  <option>UMKM</option>
+                  <option>Sosial</option>
+                  <option>Lingkungan</option>
+                </select>
+              </label>
+              <label className="announcement-field">
+                <span>Tanggal terbit</span>
+                <input name="published_at" type="date" defaultValue={editingNews?.published_at ?? todayInputValue} required />
+              </label>
+            </div>
+            <label className="announcement-field">
+              <span>Ringkasan</span>
+              <textarea name="excerpt" rows={3} maxLength={300} defaultValue={editingNews?.excerpt ?? ""} placeholder="Ringkas isi berita dalam beberapa kalimat..." required />
+            </label>
+            <label className="announcement-field">
+              <span>Isi berita</span>
+              <textarea name="body" rows={8} maxLength={30000} defaultValue={editingNews?.body ?? ""} placeholder="Tuliskan berita selengkapnya..." required />
+            </label>
+            <label className="announcement-field">
+              <span>Gambar berita (opsional)</span>
+              <input name="image" type="file" accept="image/jpeg,image/png,image/webp" />
+              <small className="announcement-hint">JPG, PNG, atau WebP · maksimal 5 MB</small>
+            </label>
+            {editingNews?.image_url && (
+              <div className="announcement-image-preview">
+                <img src={editingNews.image_url} alt="Gambar berita saat ini" />
+                <span>Gambar saat ini</span>
+              </div>
+            )}
+            {editingNews?.image_url && (
+              <label className="announcement-pin">
+                <input name="remove_image" type="checkbox" />
+                <span>Hapus gambar saat ini</span>
+              </label>
+            )}
+            {successMessage && <div className="announcement-success" role="status">{successMessage}</div>}
+            <div className="announcement-form-actions">
+              {editingNews && (
+                <button
+                  className="announcement-cancel-edit"
+                  type="button"
+                  onClick={() => {
+                    setEditingNews(null);
+                    setErrorMessage("");
+                    setSuccessMessage("");
+                  }}
+                >
+                  Batal mengubah
+                </button>
+              )}
+              <button className="announcement-submit" type="submit" disabled={saving}>
+                {saving ? "Menyimpan..." : editingNews ? "Simpan perubahan" : "Terbitkan berita"}
+                {!saving && <ArrowRight size={16} />}
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : (
+        <div className="announcement-readonly"><ShieldCheck size={17} /><span>Admin dan superadmin dapat menerbitkan berita.</span></div>
+      )}
+
+      {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+      <section className="section-block announcement-history">
+        <SectionHeading eyebrow="KABAR TERBARU" title="Semua berita" />
+        {loading && <div className="loading-line">Memuat berita...</div>}
+        <div className="news-list news-record-list">
+          {news.map((item) => (
+            <div className="news-item news-record" key={item.id}>
+              <button className="news-record-open" type="button" onClick={() => setSelectedNews(item)}>
+                {item.image_url ? (
+                  <img src={item.image_url} alt="" className="news-image" loading="lazy" />
+                ) : (
+                  <span className="news-image news-image-placeholder"><BookOpen size={20} /></span>
+                )}
+                <span className="news-copy">
+                  <span className="news-category">{item.category}</span>
+                  <strong className="news-record-title">{item.title}</strong>
+                  <span className="news-record-excerpt">{item.excerpt}</span>
+                  <span className="news-meta">{formatDate(item.published_at)} <span>·</span> {item.read_time} menit baca</span>
+                </span>
+                <ArrowUpRight size={16} className="news-arrow" />
+              </button>
+              {canManage && (
+                <div className="announcement-item-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingNews(item);
+                      setErrorMessage("");
+                      setSuccessMessage("");
+                    }}
+                  >
+                    Ubah
+                  </button>
+                  <button type="button" className="danger" onClick={() => setDeleteTarget(item)}>
+                    Hapus
+                  </button>
+                </div>
+              )}
+            </div>
+          ))}
+          {!loading && !errorMessage && news.length === 0 && <EmptyState label="Belum ada berita." />}
+        </div>
+      </section>
+
+      {deleteTarget && (
+        <div className="announcement-confirm" role="alertdialog" aria-labelledby="delete-news-title">
+          <div>
+            <h2 id="delete-news-title">Hapus berita?</h2>
+            <p>“{deleteTarget.title}” akan dihapus dan tidak dapat dipulihkan.</p>
+          </div>
+          <div className="announcement-confirm-actions">
+            <button type="button" onClick={() => setDeleteTarget(null)} disabled={saving}>Batal</button>
+            <button type="button" className="danger" onClick={handleDelete} disabled={saving}>
+              {saving ? "Menghapus..." : "Hapus"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {selectedNews && (
+        <div
+          className="announcement-detail-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSelectedNews(null);
+          }}
+        >
+          <section className="announcement-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="news-detail-title">
+            <button
+              className="icon-button announcement-detail-close"
+              type="button"
+              aria-label="Tutup berita"
+              onClick={() => setSelectedNews(null)}
+            >
+              <X size={19} />
+            </button>
+            <div className="announcement-detail-meta">
+              <span className="announcement-detail-category">{selectedNews.category}</span>
+              <span>{formatDate(selectedNews.published_at)}</span>
+              <span>{selectedNews.read_time} menit baca</span>
+            </div>
+            <h2 id="news-detail-title">{selectedNews.title}</h2>
+            {selectedNews.image_url && (
+              <div className="announcement-detail-media">
+                <img src={selectedNews.image_url} alt={selectedNews.title} />
+              </div>
+            )}
+            <p className="announcement-detail-body">{selectedNews.body || selectedNews.excerpt}</p>
+          </section>
         </div>
       )}
     </div>

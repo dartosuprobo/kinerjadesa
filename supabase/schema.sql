@@ -51,10 +51,12 @@ create table if not exists public.village_news (
   village_id uuid references public.villages(id) on delete set null,
   title text not null,
   excerpt text not null,
+  body text not null default '',
   category text not null default 'Kegiatan',
   published_at date not null default current_date,
   read_time integer not null default 3 check (read_time > 0),
   image_url text not null default '',
+  image_path text,
   created_at timestamptz not null default now()
 );
 
@@ -104,6 +106,10 @@ alter table public.announcements
   add column if not exists attachment_name text;
 alter table public.village_news
   add column if not exists village_id uuid references public.villages(id) on delete set null;
+alter table public.village_news
+  add column if not exists body text not null default '';
+alter table public.village_news
+  add column if not exists image_path text;
 alter table public.umkm_products
   add column if not exists village_id uuid references public.villages(id) on delete set null;
 alter table public.poskamling_shifts
@@ -141,6 +147,9 @@ drop policy if exists "Users can read their own role" on public.user_roles;
 drop policy if exists "Admins can create announcements" on public.announcements;
 drop policy if exists "Admins can update announcements" on public.announcements;
 drop policy if exists "Admins can delete announcements" on public.announcements;
+drop policy if exists "Admins can create village news" on public.village_news;
+drop policy if exists "Admins can update village news" on public.village_news;
+drop policy if exists "Admins can delete village news" on public.village_news;
 drop policy if exists "Users can read their own attendance" on public.attendance_records;
 
 create policy "Public can read Tuban subdistricts"
@@ -229,6 +238,16 @@ create policy "Admins can update announcements"
   with check ((select public.is_announcement_editor()));
 create policy "Admins can delete announcements"
   on public.announcements for delete to authenticated
+  using ((select public.is_announcement_editor()));
+create policy "Admins can create village news"
+  on public.village_news for insert to authenticated
+  with check ((select public.is_announcement_editor()));
+create policy "Admins can update village news"
+  on public.village_news for update to authenticated
+  using ((select public.is_announcement_editor()))
+  with check ((select public.is_announcement_editor()));
+create policy "Admins can delete village news"
+  on public.village_news for delete to authenticated
   using ((select public.is_announcement_editor()));
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -321,6 +340,51 @@ create policy "Admins can delete announcement files"
     and (select public.is_announcement_editor())
   );
 
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'village-news-images',
+  'village-news-images',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set name = excluded.name,
+    public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Public can read village news images" on storage.objects;
+drop policy if exists "Admins can upload village news images" on storage.objects;
+drop policy if exists "Admins can update village news images" on storage.objects;
+drop policy if exists "Admins can delete village news images" on storage.objects;
+
+create policy "Public can read village news images"
+  on storage.objects for select to anon, authenticated
+  using (bucket_id = 'village-news-images');
+create policy "Admins can upload village news images"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'village-news-images'
+    and (select public.is_announcement_editor())
+  );
+create policy "Admins can update village news images"
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'village-news-images'
+    and (select public.is_announcement_editor())
+  )
+  with check (
+    bucket_id = 'village-news-images'
+    and (select public.is_announcement_editor())
+  );
+create policy "Admins can delete village news images"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'village-news-images'
+    and (select public.is_announcement_editor())
+  );
+
 create or replace function public.record_attendance(p_action text)
 returns public.attendance_records
 language plpgsql
@@ -384,5 +448,6 @@ to anon, authenticated;
 grant select on table public.attendance_records to authenticated;
 revoke insert, update, delete on table public.attendance_records from anon, authenticated;
 grant insert, update, delete on table public.announcements to authenticated;
+grant insert, update, delete on table public.village_news to authenticated;
 
 notify pgrst, 'reload schema';
