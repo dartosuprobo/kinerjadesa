@@ -68,6 +68,8 @@ create table if not exists public.umkm_products (
   category text not null,
   price bigint not null check (price >= 0),
   seller_name text not null,
+  seller_whatsapp text not null default '',
+  seller_address text not null default '',
   image_url text not null default '',
   image_path text,
   created_at timestamptz not null default now()
@@ -116,6 +118,10 @@ alter table public.umkm_products
   add column if not exists village_id uuid references public.villages(id) on delete set null;
 alter table public.umkm_products
   add column if not exists description text not null default '';
+alter table public.umkm_products
+  add column if not exists seller_whatsapp text not null default '';
+alter table public.umkm_products
+  add column if not exists seller_address text not null default '';
 alter table public.umkm_products
   add column if not exists image_path text;
 alter table public.poskamling_shifts

@@ -66,13 +66,23 @@ export type UmkmProduct = {
   category: string;
   price: number;
   seller_name: string;
+  seller_whatsapp: string;
+  seller_address: string;
   image_url: string;
   image_path: string | null;
 };
 
 export type NewUmkmProduct = Pick<
   UmkmProduct,
-  "name" | "description" | "category" | "price" | "seller_name" | "image_url" | "image_path"
+  | "name"
+  | "description"
+  | "category"
+  | "price"
+  | "seller_name"
+  | "seller_whatsapp"
+  | "seller_address"
+  | "image_url"
+  | "image_path"
 >;
 
 export type UmkmProductPreview = Pick<
@@ -150,7 +160,7 @@ const announcementFileBucket = "announcement-files";
 const villageNewsImageBucket = "village-news-images";
 const villageNewsFields = "id,title,excerpt,body,category,published_at,read_time,image_url,image_path";
 const umkmProductImageBucket = "umkm-product-images";
-const umkmProductFields = "id,name,description,category,price,seller_name,image_url,image_path";
+const umkmProductFields = "id,name,description,category,price,seller_name,seller_whatsapp,seller_address,image_url,image_path";
 const announcementImageTypes: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",

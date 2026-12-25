@@ -260,6 +260,12 @@ h1, h2, h3, p { margin-top: 0; }
 .umkm-product-actions { justify-content: flex-end; padding: 0 10px 10px; }
 .umkm-open-label { display: inline-flex; align-items: center; gap: 4px; color: #64866d; font-size: 8px; font-weight: 700; }
 .umkm-detail-price { margin: -7px 40px 14px 0; color: #3e7652; font-size: 15px; font-weight: 700; }
+.umkm-detail-contact { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.umkm-detail-address { display: flex; align-items: flex-start; gap: 7px; color: #66776c; font-size: 11px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.umkm-detail-address svg { flex: 0 0 auto; margin-top: 1px; color: #6a8b72; }
+.umkm-whatsapp-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 9px; color: #fff; background: #238c5a; font-size: 10px; font-weight: 700; text-decoration: none; }
+.umkm-whatsapp-button:hover { background: #1b774b; }
+.umkm-whatsapp-missing { margin: 0; color: #89968d; font-size: 10px; }
 .shift-banner { position: relative; overflow: hidden; display: grid; grid-template-columns: 1fr 2.1fr; gap: 20px; align-items: center; padding: 18px 22px; color: #f4f4e9; background: #354f40; border-radius: 12px; }
 .shift-banner::after { position: absolute; content: ""; width: 240px; height: 240px; border-radius: 50%; border: 1px solid #ffffff0d; right: 12%; top: -165px; box-shadow: 0 0 0 20px #ffffff08, 0 0 0 42px #ffffff06; pointer-events: none; }
 .shift-main { display: flex; gap: 12px; align-items: flex-start; position: relative; z-index: 1; }

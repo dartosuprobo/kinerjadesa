@@ -22,6 +22,7 @@ import {
   LogIn,
   LogOut,
   MapPin,
+  MessageCircle,
   Mail,
   Menu,
   Megaphone,
@@ -130,6 +131,18 @@ function formatRupiah(value: number) {
     currency: "IDR",
     maximumFractionDigits: 0,
   }).format(value);
+}
+
+function normalizeIndonesianWhatsapp(value: string) {
+  const digits = value.replace(/\D/g, "");
+  const international = digits.startsWith("62")
+    ? digits
+    : digits.startsWith("0")
+      ? `62${digits.slice(1)}`
+      : digits.startsWith("8")
+        ? `62${digits}`
+        : "";
+  return /^62\d{8,13}$/.test(international) ? international : null;
 }
 
 function getErrorMessage(error: unknown) {
@@ -1885,6 +1898,13 @@ function UmkmManager({
       setErrorMessage("Harga harus berupa bilangan bulat nol atau lebih.");
       return;
     }
+    const sellerWhatsapp = normalizeIndonesianWhatsapp(
+      String(formData.get("seller_whatsapp") ?? ""),
+    );
+    if (!sellerWhatsapp) {
+      setErrorMessage("Masukkan nomor WhatsApp Indonesia yang valid, misalnya 081234567890.");
+      return;
+    }
 
     const product: NewUmkmProduct = {
       name: String(formData.get("name") ?? "").trim(),
@@ -1892,6 +1912,8 @@ function UmkmManager({
       category: String(formData.get("category") ?? ""),
       price,
       seller_name: String(formData.get("seller_name") ?? "").trim(),
+      seller_whatsapp: sellerWhatsapp,
+      seller_address: String(formData.get("seller_address") ?? "").trim(),
       image_url: editingProduct?.image_url ?? "",
       image_path: editingProduct?.image_path ?? null,
     };
@@ -2024,6 +2046,23 @@ function UmkmManager({
             <label className="announcement-field">
               <span>Nama usaha / penjual</span>
               <input name="seller_name" type="text" maxLength={150} defaultValue={editingProduct?.seller_name ?? ""} placeholder="Nama UMKM atau pemilik usaha" required />
+            </label>
+            <label className="announcement-field">
+              <span>Nomor WhatsApp</span>
+              <input
+                name="seller_whatsapp"
+                type="tel"
+                inputMode="tel"
+                maxLength={20}
+                defaultValue={editingProduct?.seller_whatsapp ? `+${editingProduct.seller_whatsapp}` : ""}
+                placeholder="081234567890"
+                required
+              />
+              <small className="announcement-hint">Gunakan nomor aktif WhatsApp Indonesia.</small>
+            </label>
+            <label className="announcement-field">
+              <span>Alamat usaha (opsional)</span>
+              <textarea name="seller_address" rows={2} maxLength={500} defaultValue={editingProduct?.seller_address ?? ""} placeholder="Alamat toko atau lokasi usaha..." />
             </label>
             <label className="announcement-field">
               <span>Deskripsi produk (opsional)</span>
@@ -2162,6 +2201,26 @@ function UmkmManager({
             <p className="announcement-detail-body">
               {selectedProduct.description || "Hubungi penjual untuk mengetahui keterangan produk lebih lanjut."}
             </p>
+            <div className="umkm-detail-contact">
+              {selectedProduct.seller_address && (
+                <div className="umkm-detail-address">
+                  <MapPin size={16} />
+                  <span>{selectedProduct.seller_address}</span>
+                </div>
+              )}
+              {selectedProduct.seller_whatsapp ? (
+                <a
+                  className="umkm-whatsapp-button"
+                  href={`https://wa.me/${selectedProduct.seller_whatsapp}?text=${encodeURIComponent(`Halo, saya tertarik dengan produk ${selectedProduct.name}.`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <MessageCircle size={16} /> Hubungi penjual via WhatsApp
+                </a>
+              ) : (
+                <p className="umkm-whatsapp-missing">Penjual belum mengisi nomor WhatsApp.</p>
+              )}
+            </div>
           </section>
         </div>
       )}
