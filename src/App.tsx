@@ -36,25 +36,31 @@ import {
 } from "lucide-react";
 import {
   createAnnouncement,
+  createUmkmProduct,
   createVillageNews,
   deleteAnnouncement,
   deleteAnnouncementFile,
   deleteAnnouncementImage,
+  deleteUmkmProduct,
+  deleteUmkmProductImage,
   deleteVillageNews,
   deleteVillageNewsImage,
   fetchAttendanceRecords,
   fetchAnnouncements,
   fetchDashboardData,
+  fetchUmkmProducts,
   fetchVillageNews,
   fetchUserRole,
   getAnnouncementFileDownloadUrl,
   getAnnouncementImageDownloadUrl,
   supabase,
   submitAttendanceAction,
+  uploadUmkmProductImage,
   uploadVillageNewsImage,
   uploadAnnouncementFile,
   uploadAnnouncementImage,
   updateAnnouncement,
+  updateUmkmProduct,
   updateVillageNews,
   type Announcement,
   type AttendanceAction,
@@ -62,7 +68,9 @@ import {
   type DashboardData,
   type NewAnnouncement,
   type NewVillageNews,
+  type NewUmkmProduct,
   type UserRole,
+  type UmkmProduct,
   type VillageNews,
 } from "./data";
 
@@ -377,6 +385,11 @@ function App() {
             />
           ) : activeModule === "Pengguna" && authRole === "superadmin" ? (
             <UserManagement onBack={() => chooseModule("Beranda")} />
+          ) : activeModule === "UMKM" ? (
+            <UmkmManager
+              canManage={authRole === "admin" || authRole === "superadmin"}
+              onBack={() => chooseModule("Beranda")}
+            />
           ) : activeModule === "Absensi" ? (
             <AttendanceManager
               user={authUser}
@@ -796,19 +809,27 @@ function Dashboard({
       </div>
 
       <section className="section-block umkm-section" id="umkm">
-        <SectionHeading eyebrow="DARI WARGA, UNTUK KITA" title="Produk UMKM pilihan" action="Jelajahi produk" />
+        <SectionHeading
+          eyebrow="DARI WARGA, UNTUK KITA"
+          title="Produk UMKM pilihan"
+          action="Semua produk"
+          onAction={() => onChooseModule("UMKM")}
+        />
         <div className="product-grid">
           {data.products.slice(0, 3).map((product, index) => (
             <article className="product-card" key={product.id}>
               <div className="product-image-wrap">
-                <img className={`product-image product-image-${index}`} src={product.image_url} alt={product.name} />
+                {product.image_url ? (
+                  <img className={`product-image product-image-${index}`} src={product.image_url} alt={product.name} loading="lazy" />
+                ) : (
+                  <div className="product-image-placeholder"><ShoppingBag size={24} /></div>
+                )}
                 <span className="product-category">{product.category}</span>
-                <button className="product-save" aria-label={`Simpan ${product.name}`}><HandHeart size={16} /></button>
               </div>
               <div className="product-info">
                 <div className="product-seller"><span className="seller-dot" /> {product.seller_name}</div>
                 <h3>{product.name}</h3>
-                <div className="product-bottom"><strong>{formatRupiah(product.price)}</strong><button aria-label={`Lihat ${product.name}`}><ArrowRight size={16} /></button></div>
+                <div className="product-bottom"><strong>{formatRupiah(product.price)}</strong><button onClick={() => onChooseModule("UMKM")} aria-label={`Lihat detail ${product.name}`}><ArrowRight size={16} /></button></div>
               </div>
             </article>
           ))}
@@ -1800,6 +1821,347 @@ function NewsManager({
               </div>
             )}
             <p className="announcement-detail-body">{selectedNews.body || selectedNews.excerpt}</p>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UmkmManager({
+  canManage,
+  onBack,
+}: {
+  canManage: boolean;
+  onBack: () => void;
+}) {
+  const [products, setProducts] = useState<UmkmProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [editingProduct, setEditingProduct] = useState<UmkmProduct | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<UmkmProduct | null>(null);
+  const [selectedProduct, setSelectedProduct] = useState<UmkmProduct | null>(null);
+  const categories = ["Makanan & Minuman", "Kerajinan", "Pertanian", "Fashion", "Jasa", "Lainnya"];
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchUmkmProducts()
+      .then((items) => {
+        if (active) setProducts(items);
+      })
+      .catch((error: unknown) => {
+        if (active) setErrorMessage(`Produk UMKM gagal dimuat: ${getErrorMessage(error)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
+
+  useEffect(() => {
+    if (!selectedProduct) return;
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setSelectedProduct(null);
+    }
+
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [selectedProduct]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const price = Number(formData.get("price"));
+    if (!Number.isSafeInteger(price) || price < 0) {
+      setErrorMessage("Harga harus berupa bilangan bulat nol atau lebih.");
+      return;
+    }
+
+    const product: NewUmkmProduct = {
+      name: String(formData.get("name") ?? "").trim(),
+      description: String(formData.get("description") ?? "").trim(),
+      category: String(formData.get("category") ?? ""),
+      price,
+      seller_name: String(formData.get("seller_name") ?? "").trim(),
+      image_url: editingProduct?.image_url ?? "",
+      image_path: editingProduct?.image_path ?? null,
+    };
+    const imageValue = formData.get("image");
+    const imageFile = imageValue instanceof File && imageValue.size > 0 ? imageValue : null;
+    const removeCurrentImage = formData.get("remove_image") === "on";
+
+    if (!product.name || !product.category || !product.seller_name) {
+      setErrorMessage("Nama produk, kategori, dan nama usaha wajib diisi.");
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    let uploadedImage: { path: string; url: string } | null = null;
+    let productSaved = false;
+    const wasEditing = Boolean(editingProduct);
+    try {
+      if (imageFile) {
+        uploadedImage = await uploadUmkmProductImage(imageFile);
+        product.image_path = uploadedImage.path;
+        product.image_url = uploadedImage.url;
+      } else if (removeCurrentImage) {
+        product.image_path = null;
+        product.image_url = "";
+      }
+
+      if (editingProduct) {
+        await updateUmkmProduct(editingProduct.id, product);
+      } else {
+        await createUmkmProduct(product);
+      }
+      productSaved = true;
+
+      const oldImagePath = editingProduct?.image_path;
+      if (oldImagePath && oldImagePath !== product.image_path) {
+        try {
+          await deleteUmkmProductImage(oldImagePath);
+        } catch (error: unknown) {
+          setErrorMessage(`Produk tersimpan, tetapi gambar lama gagal dihapus: ${getErrorMessage(error)}`);
+        }
+      }
+
+      form.reset();
+      setEditingProduct(null);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage(wasEditing ? "Produk UMKM berhasil diperbarui." : "Produk UMKM berhasil ditambahkan.");
+    } catch (error: unknown) {
+      let message = `Produk UMKM gagal disimpan: ${getErrorMessage(error)}`;
+      if (uploadedImage && !productSaved) {
+        try {
+          await deleteUmkmProductImage(uploadedImage.path);
+        } catch (cleanupError: unknown) {
+          message += ` Gambar yang terunggah gagal dibersihkan: ${getErrorMessage(cleanupError)}`;
+        }
+      }
+      setErrorMessage(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      const deleted = deleteTarget;
+      await deleteUmkmProduct(deleted.id);
+      setDeleteTarget(null);
+      if (editingProduct?.id === deleted.id) setEditingProduct(null);
+      if (selectedProduct?.id === deleted.id) setSelectedProduct(null);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage("Produk UMKM berhasil dihapus.");
+      if (deleted.image_path) {
+        try {
+          await deleteUmkmProductImage(deleted.image_path);
+        } catch (error: unknown) {
+          setErrorMessage(`Produk terhapus, tetapi gambar gagal dibersihkan: ${getErrorMessage(error)}`);
+        }
+      }
+    } catch (error: unknown) {
+      setErrorMessage(`Produk UMKM gagal dihapus: ${getErrorMessage(error)}`);
+      setDeleteTarget(null);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="announcement-manager umkm-manager">
+      <div className="module-breadcrumb"><button onClick={onBack}>Beranda</button><ChevronRight size={14} /><strong>UMKM</strong></div>
+      <section className="module-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">DARI WARGA, UNTUK KITA</span>
+          <h1>Produk UMKM Tuban</h1>
+          <p>Jelajahi produk lokal dan dukung usaha warga desa.</p>
+        </div>
+        <div className="module-art"><span><ShoppingBag size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      {canManage ? (
+        <section className="announcement-editor">
+          <div className="announcement-editor-heading">
+            <span className="module-info-icon"><ShoppingBag size={17} /></span>
+            <div><h2>{editingProduct ? "Ubah produk" : "Tambah produk"}</h2><p>Produk yang diterbitkan dapat dilihat oleh warga.</p></div>
+          </div>
+          <form className="announcement-form" key={editingProduct?.id ?? "new-product"} onSubmit={handleSubmit}>
+            <label className="announcement-field">
+              <span>Nama produk</span>
+              <input name="name" type="text" maxLength={150} defaultValue={editingProduct?.name ?? ""} placeholder="Contoh: Keripik singkong khas Tuban" required />
+            </label>
+            <div className="announcement-fields-row">
+              <label className="announcement-field">
+                <span>Kategori</span>
+                <select name="category" defaultValue={editingProduct?.category ?? categories[0]}>
+                  {editingProduct?.category && !categories.includes(editingProduct.category) && (
+                    <option value={editingProduct.category}>{editingProduct.category}</option>
+                  )}
+                  {categories.map((category) => <option key={category}>{category}</option>)}
+                </select>
+              </label>
+              <label className="announcement-field">
+                <span>Harga (rupiah)</span>
+                <input name="price" type="number" min="0" step="1" defaultValue={editingProduct?.price ?? ""} placeholder="25000" required />
+              </label>
+            </div>
+            <label className="announcement-field">
+              <span>Nama usaha / penjual</span>
+              <input name="seller_name" type="text" maxLength={150} defaultValue={editingProduct?.seller_name ?? ""} placeholder="Nama UMKM atau pemilik usaha" required />
+            </label>
+            <label className="announcement-field">
+              <span>Deskripsi produk (opsional)</span>
+              <textarea name="description" rows={5} maxLength={3000} defaultValue={editingProduct?.description ?? ""} placeholder="Ceritakan produk, bahan, ukuran, atau keunggulannya..." />
+            </label>
+            <label className="announcement-field">
+              <span>Foto produk (opsional)</span>
+              <input name="image" type="file" accept="image/jpeg,image/png,image/webp" />
+              <small className="announcement-hint">JPG, PNG, atau WebP · maksimal 5 MB</small>
+            </label>
+            {editingProduct?.image_url && (
+              <div className="announcement-image-preview">
+                <img src={editingProduct.image_url} alt="Foto produk saat ini" />
+                <span>Foto saat ini</span>
+              </div>
+            )}
+            {editingProduct?.image_url && (
+              <label className="announcement-pin">
+                <input name="remove_image" type="checkbox" />
+                <span>Hapus foto saat ini</span>
+              </label>
+            )}
+            {successMessage && <div className="announcement-success" role="status">{successMessage}</div>}
+            <div className="announcement-form-actions">
+              {editingProduct && (
+                <button
+                  className="announcement-cancel-edit"
+                  type="button"
+                  onClick={() => {
+                    setEditingProduct(null);
+                    setErrorMessage("");
+                    setSuccessMessage("");
+                  }}
+                >
+                  Batal mengubah
+                </button>
+              )}
+              <button className="announcement-submit" type="submit" disabled={saving}>
+                {saving ? "Menyimpan..." : editingProduct ? "Simpan perubahan" : "Tambah produk"}
+                {!saving && <ArrowRight size={16} />}
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : (
+        <div className="announcement-readonly"><ShieldCheck size={17} /><span>Admin dan superadmin dapat mengelola produk UMKM.</span></div>
+      )}
+
+      {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+      <section className="section-block umkm-section product-manager-list">
+        <SectionHeading eyebrow="KATALOG PRODUK" title="Semua produk UMKM" />
+        {loading && <div className="loading-line">Memuat produk UMKM...</div>}
+        <div className="umkm-catalog-grid">
+          {products.map((product) => (
+            <article className="product-card umkm-catalog-card" key={product.id}>
+              <button className="umkm-product-open" type="button" onClick={() => setSelectedProduct(product)}>
+                <div className="product-image-wrap">
+                  {product.image_url ? (
+                    <img className="product-image" src={product.image_url} alt={product.name} loading="lazy" />
+                  ) : (
+                    <div className="product-image-placeholder"><ShoppingBag size={28} /></div>
+                  )}
+                  <span className="product-category">{product.category}</span>
+                </div>
+                <div className="product-info">
+                  <div className="product-seller"><span className="seller-dot" /> {product.seller_name}</div>
+                  <h3>{product.name}</h3>
+                  <div className="product-bottom"><strong>{formatRupiah(product.price)}</strong><span className="umkm-open-label">Detail <ArrowRight size={14} /></span></div>
+                </div>
+              </button>
+              {canManage && (
+                <div className="announcement-item-actions umkm-product-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingProduct(product);
+                      setErrorMessage("");
+                      setSuccessMessage("");
+                    }}
+                  >
+                    Ubah
+                  </button>
+                  <button type="button" className="danger" onClick={() => setDeleteTarget(product)}>
+                    Hapus
+                  </button>
+                </div>
+              )}
+            </article>
+          ))}
+          {!loading && !errorMessage && products.length === 0 && <EmptyState label="Belum ada produk UMKM." />}
+        </div>
+      </section>
+
+      {deleteTarget && (
+        <div className="announcement-confirm" role="alertdialog" aria-labelledby="delete-product-title">
+          <div>
+            <h2 id="delete-product-title">Hapus produk?</h2>
+            <p>“{deleteTarget.name}” akan dihapus dan tidak dapat dipulihkan.</p>
+          </div>
+          <div className="announcement-confirm-actions">
+            <button type="button" onClick={() => setDeleteTarget(null)} disabled={saving}>Batal</button>
+            <button type="button" className="danger" onClick={handleDelete} disabled={saving}>
+              {saving ? "Menghapus..." : "Hapus"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {selectedProduct && (
+        <div
+          className="announcement-detail-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSelectedProduct(null);
+          }}
+        >
+          <section className="announcement-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="umkm-detail-title">
+            <button
+              className="icon-button announcement-detail-close"
+              type="button"
+              aria-label="Tutup detail produk"
+              onClick={() => setSelectedProduct(null)}
+            >
+              <X size={19} />
+            </button>
+            <div className="announcement-detail-meta">
+              <span className="announcement-detail-category">{selectedProduct.category}</span>
+              <span>{selectedProduct.seller_name}</span>
+            </div>
+            <h2 id="umkm-detail-title">{selectedProduct.name}</h2>
+            <div className="umkm-detail-price">{formatRupiah(selectedProduct.price)}</div>
+            {selectedProduct.image_url && (
+              <div className="announcement-detail-media">
+                <img src={selectedProduct.image_url} alt={selectedProduct.name} />
+              </div>
+            )}
+            <p className="announcement-detail-body">
+              {selectedProduct.description || "Hubungi penjual untuk mengetahui keterangan produk lebih lanjut."}
+            </p>
           </section>
         </div>
       )}

@@ -64,10 +64,12 @@ create table if not exists public.umkm_products (
   id uuid primary key default gen_random_uuid(),
   village_id uuid references public.villages(id) on delete set null,
   name text not null,
+  description text not null default '',
   category text not null,
   price bigint not null check (price >= 0),
   seller_name text not null,
   image_url text not null default '',
+  image_path text,
   created_at timestamptz not null default now()
 );
 
@@ -112,6 +114,10 @@ alter table public.village_news
   add column if not exists image_path text;
 alter table public.umkm_products
   add column if not exists village_id uuid references public.villages(id) on delete set null;
+alter table public.umkm_products
+  add column if not exists description text not null default '';
+alter table public.umkm_products
+  add column if not exists image_path text;
 alter table public.poskamling_shifts
   add column if not exists village_id uuid references public.villages(id) on delete set null;
 
@@ -150,6 +156,9 @@ drop policy if exists "Admins can delete announcements" on public.announcements;
 drop policy if exists "Admins can create village news" on public.village_news;
 drop policy if exists "Admins can update village news" on public.village_news;
 drop policy if exists "Admins can delete village news" on public.village_news;
+drop policy if exists "Admins can create UMKM products" on public.umkm_products;
+drop policy if exists "Admins can update UMKM products" on public.umkm_products;
+drop policy if exists "Admins can delete UMKM products" on public.umkm_products;
 drop policy if exists "Users can read their own attendance" on public.attendance_records;
 
 create policy "Public can read Tuban subdistricts"
@@ -248,6 +257,16 @@ create policy "Admins can update village news"
   with check ((select public.is_announcement_editor()));
 create policy "Admins can delete village news"
   on public.village_news for delete to authenticated
+  using ((select public.is_announcement_editor()));
+create policy "Admins can create UMKM products"
+  on public.umkm_products for insert to authenticated
+  with check ((select public.is_announcement_editor()));
+create policy "Admins can update UMKM products"
+  on public.umkm_products for update to authenticated
+  using ((select public.is_announcement_editor()))
+  with check ((select public.is_announcement_editor()));
+create policy "Admins can delete UMKM products"
+  on public.umkm_products for delete to authenticated
   using ((select public.is_announcement_editor()));
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -385,6 +404,51 @@ create policy "Admins can delete village news images"
     and (select public.is_announcement_editor())
   );
 
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'umkm-product-images',
+  'umkm-product-images',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set name = excluded.name,
+    public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Public can read UMKM product images" on storage.objects;
+drop policy if exists "Admins can upload UMKM product images" on storage.objects;
+drop policy if exists "Admins can update UMKM product images" on storage.objects;
+drop policy if exists "Admins can delete UMKM product images" on storage.objects;
+
+create policy "Public can read UMKM product images"
+  on storage.objects for select to anon, authenticated
+  using (bucket_id = 'umkm-product-images');
+create policy "Admins can upload UMKM product images"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'umkm-product-images'
+    and (select public.is_announcement_editor())
+  );
+create policy "Admins can update UMKM product images"
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'umkm-product-images'
+    and (select public.is_announcement_editor())
+  )
+  with check (
+    bucket_id = 'umkm-product-images'
+    and (select public.is_announcement_editor())
+  );
+create policy "Admins can delete UMKM product images"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'umkm-product-images'
+    and (select public.is_announcement_editor())
+  );
+
 create or replace function public.record_attendance(p_action text)
 returns public.attendance_records
 language plpgsql
@@ -449,5 +513,6 @@ grant select on table public.attendance_records to authenticated;
 revoke insert, update, delete on table public.attendance_records from anon, authenticated;
 grant insert, update, delete on table public.announcements to authenticated;
 grant insert, update, delete on table public.village_news to authenticated;
+grant insert, update, delete on table public.umkm_products to authenticated;
 
 notify pgrst, 'reload schema';

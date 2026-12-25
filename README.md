@@ -20,7 +20,7 @@ Dashboard hanya membaca data dari Supabase. Kredensial Supabase harus tersedia d
 
 Jalankan `supabase/schema.sql`, lalu `supabase/seed_tuban.sql` di SQL Editor. Seed idempoten tersebut memuat 20 kecamatan dan 328 desa/kelurahan berdasarkan data wilayah.id yang diperbarui 2025-07-04.
 
-Dashboard membaca data dari tabel `announcements`, `village_news`, `umkm_products`, dan `poskamling_shifts`. Untuk menyiapkan hak akses, fitur pengumuman, serta fitur berita pada proyek yang sudah berjalan, jalankan ulang `supabase/schema.sql` di SQL Editor. Akun `dartosuprobo@gmail.com` akan menjadi superadmin setelah alamat emailnya terverifikasi. Akun baru mendapat role `user`.
+Dashboard membaca data dari tabel `announcements`, `village_news`, `umkm_products`, dan `poskamling_shifts`. Untuk menyiapkan hak akses, fitur pengumuman, berita, serta katalog dan pengelolaan UMKM pada proyek yang sudah berjalan, jalankan ulang `supabase/schema.sql` di SQL Editor. Akun `dartosuprobo@gmail.com` akan menjadi superadmin setelah alamat emailnya terverifikasi. Akun baru mendapat role `user`.
 
 Untuk memberi role admin kepada akun lain, jalankan perintah berikut di SQL Editor setelah akun tersebut terdaftar dan emailnya terverifikasi, lalu ganti alamat emailnya:
 
@@ -33,9 +33,11 @@ where lower(email) = lower('email-admin@contoh.id')
 on conflict (user_id) do update set role = 'admin';
 ```
 
-Hanya akun dengan role `admin` atau `superadmin` yang dapat mengelola pengumuman dan berita. Pengunjung dapat membaca artikel dan melihat gambar berita. Pembatasan tulis dan bucket Storage diberlakukan oleh Row Level Security di Supabase, bukan hanya oleh antarmuka. Gambar JPG, PNG, atau WebP serta lampiran PDF pengumuman maksimal 5 MB dapat diunggah; berkas dapat dibaca publik.
+Hanya akun dengan role `admin` atau `superadmin` yang dapat mengelola pengumuman, berita, dan produk UMKM. Pengunjung dapat membaca artikel, melihat gambar berita, dan menjelajahi katalog produk. Pembatasan tulis dan bucket Storage diberlakukan oleh Row Level Security di Supabase, bukan hanya oleh antarmuka. Gambar JPG, PNG, atau WebP serta lampiran PDF pengumuman maksimal 5 MB dapat diunggah; berkas dapat dibaca publik.
 
 Fitur berita mencakup daftar dan detail artikel, ringkasan, kategori, tanggal terbit, estimasi waktu baca, serta unggah gambar JPG/PNG/WebP hingga 5 MB.
+
+Fitur UMKM mencakup katalog produk dan detail nama usaha, kategori, harga, deskripsi, serta foto. Admin dan superadmin dapat menambah, mengubah, dan menghapus produk. Foto JPG/PNG/WebP dibatasi maksimal 5 MB dan dikelola di bucket Storage `umkm-product-images`.
 
 Superadmin dapat mengundang pengguna baru melalui menu **Pengguna** dan memilih role akun. Agar undangan berfungsi, deploy Supabase Edge Function dari `supabase/functions/admin-invite-user` dengan `supabase functions deploy admin-invite-user`. Fungsi memeriksa role superadmin di server sebelum mengundang pengguna dan menetapkan role; service-role key hanya digunakan di lingkungan Edge Function, tidak pernah di aplikasi browser. Pastikan URL aplikasi tercantum di Auth URL Configuration Supabase. Origin lokal dan `https://kinerjadesa.vercel.app` diizinkan secara default; untuk domain lain, atur secret `APP_ALLOWED_ORIGINS` sebagai daftar origin dipisahkan koma.
 

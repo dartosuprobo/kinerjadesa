@@ -62,11 +62,23 @@ export type VillageNewsPreview = Pick<
 export type UmkmProduct = {
   id: string;
   name: string;
+  description: string;
   category: string;
   price: number;
   seller_name: string;
   image_url: string;
+  image_path: string | null;
 };
+
+export type NewUmkmProduct = Pick<
+  UmkmProduct,
+  "name" | "description" | "category" | "price" | "seller_name" | "image_url" | "image_path"
+>;
+
+export type UmkmProductPreview = Pick<
+  UmkmProduct,
+  "id" | "name" | "category" | "price" | "seller_name" | "image_url"
+>;
 
 export type PoskamlingShift = {
   id: string;
@@ -97,7 +109,7 @@ export type DashboardData = {
   villages: Village[];
   announcements: Announcement[];
   news: VillageNewsPreview[];
-  products: UmkmProduct[];
+  products: UmkmProductPreview[];
   shifts: PoskamlingShift[];
 };
 
@@ -137,12 +149,19 @@ const announcementImageBucket = "announcement-images";
 const announcementFileBucket = "announcement-files";
 const villageNewsImageBucket = "village-news-images";
 const villageNewsFields = "id,title,excerpt,body,category,published_at,read_time,image_url,image_path";
+const umkmProductImageBucket = "umkm-product-images";
+const umkmProductFields = "id,name,description,category,price,seller_name,image_url,image_path";
 const announcementImageTypes: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
 };
 const villageNewsImageTypes: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+const umkmProductImageTypes: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
@@ -277,6 +296,104 @@ export async function deleteVillageNewsImage(path: string): Promise<void> {
   }
 
   const { error } = await supabase.storage.from(villageNewsImageBucket).remove([path]);
+  if (error) throw error;
+}
+
+export async function fetchUmkmProducts(): Promise<UmkmProduct[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("umkm_products")
+    .select(umkmProductFields)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function createUmkmProduct(product: NewUmkmProduct): Promise<UmkmProduct> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("umkm_products")
+    .insert({ ...product, village_id: null })
+    .select(umkmProductFields)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateUmkmProduct(
+  id: string,
+  product: NewUmkmProduct,
+): Promise<UmkmProduct> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("umkm_products")
+    .update(product)
+    .eq("id", id)
+    .select(umkmProductFields)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteUmkmProduct(id: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { error } = await supabase
+    .from("umkm_products")
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .single();
+  if (error) throw error;
+}
+
+export async function uploadUmkmProductImage(file: File): Promise<{ path: string; url: string }> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const extension = umkmProductImageTypes[file.type];
+  if (!extension) {
+    throw new Error("Format gambar produk harus JPG, PNG, atau WebP.");
+  }
+  if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+    throw new Error("Ukuran gambar produk harus lebih dari 0 dan maksimal 5 MB.");
+  }
+
+  const path = `products/${createStorageObjectId()}.${extension}`;
+  const { error } = await supabase.storage
+    .from(umkmProductImageBucket)
+    .upload(path, file, {
+      cacheControl: "3600",
+      contentType: file.type,
+      upsert: false,
+    });
+  if (error) throw error;
+
+  const { data } = supabase.storage.from(umkmProductImageBucket).getPublicUrl(path);
+  return { path, url: data.publicUrl };
+}
+
+export async function deleteUmkmProductImage(path: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  if (!path.startsWith("products/")) {
+    throw new Error("Lokasi gambar produk UMKM tidak valid.");
+  }
+
+  const { error } = await supabase.storage.from(umkmProductImageBucket).remove([path]);
   if (error) throw error;
 }
 
@@ -470,7 +587,7 @@ export async function fetchDashboardData(): Promise<DashboardData> {
   const productsQuery = supabase
     .from("umkm_products")
     .select("id,name,category,price,seller_name,image_url")
-    .in("village_id", villageIds);
+    .or(`village_id.is.null,village_id.in.(${villageIds.join(",")})`);
   const shiftsQuery = supabase
     .from("poskamling_shifts")
     .select("id,date,shift_time,neighborhood,members")
