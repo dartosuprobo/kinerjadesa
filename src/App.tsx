@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from "react";
-import type { MFAVerifyWebauthnParams } from "@supabase/supabase-js";
 import {
   Activity,
   ArrowRight,
@@ -27,7 +26,6 @@ import {
   Menu,
   Megaphone,
   Moon,
-  Fingerprint,
   Shield,
   ShieldCheck,
   ShoppingBag,
@@ -481,20 +479,6 @@ function formatAttendanceTime(value: string | null) {
   }).format(new Date(value));
 }
 
-type AttendanceAuthenticationCredential =
-  MFAVerifyWebauthnParams<"request">["webauthn"]["credential_response"];
-type AttendanceRegistrationCredential =
-  MFAVerifyWebauthnParams<"create">["webauthn"]["credential_response"];
-
-function isAttendanceAuthenticationCredential(
-  credential: AttendanceAuthenticationCredential | AttendanceRegistrationCredential,
-): credential is AttendanceAuthenticationCredential {
-  return (
-    "authenticatorData" in credential.response &&
-    "signature" in credential.response
-  );
-}
-
 function AttendanceManager({
   user,
   onLogin,
@@ -503,36 +487,25 @@ function AttendanceManager({
   onLogin: () => void;
 }) {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
-  const [factorId, setFactorId] = useState("");
   const [loading, setLoading] = useState(Boolean(user));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [messageIsError, setMessageIsError] = useState(false);
-  const supportsDevicePasskey =
-    typeof window !== "undefined" &&
-    window.isSecureContext &&
-    "PublicKeyCredential" in window;
 
   useEffect(() => {
     if (!user || !supabase) {
       setLoading(false);
       setRecords([]);
-      setFactorId("");
       return;
     }
 
     let active = true;
     setLoading(true);
     setMessage("");
-    Promise.all([fetchAttendanceRecords(), supabase.auth.mfa.listFactors()])
-      .then(([attendance, factors]) => {
-        if (factors.error) throw factors.error;
+    fetchAttendanceRecords()
+      .then((attendance) => {
         if (!active) return;
-        const verifiedFactor = factors.data?.all.find(
-          (factor) => factor.factor_type === "webauthn" && factor.status === "verified",
-        );
         setRecords(attendance);
-        setFactorId(verifiedFactor?.id ?? "");
       })
       .catch((error: unknown) => {
         if (active) {
@@ -549,75 +522,11 @@ function AttendanceManager({
     };
   }, [user?.id]);
 
-  async function registerPasskey() {
+  async function verifyAndRecord(action: AttendanceAction) {
     if (!supabase) return;
     setBusy(true);
     setMessage("");
     try {
-      const { error } = await supabase.auth.mfa.webauthn.register(
-        { friendlyName: "Absensi Kinerja Desa" },
-        { authenticatorSelection: { userVerification: "required" } },
-      );
-      if (error) throw error;
-
-      const { data: factors, error: factorError } = await supabase.auth.mfa.listFactors();
-      if (factorError) throw factorError;
-      const verifiedFactor = factors?.all.find(
-        (factor) => factor.factor_type === "webauthn" && factor.status === "verified",
-      );
-      setFactorId(verifiedFactor?.id ?? "");
-      setMessage(
-        verifiedFactor
-          ? "Passkey berhasil didaftarkan. Anda dapat melakukan absensi."
-          : "Pendaftaran selesai, tetapi passkey terverifikasi belum ditemukan. Muat ulang halaman atau hubungi admin.",
-      );
-      setMessageIsError(!verifiedFactor);
-    } catch (error: unknown) {
-      const errorMessage = getErrorMessage(error);
-      setMessage(
-        errorMessage.includes("MFA enroll is disabled for WebAuthn")
-          ? "WebAuthn MFA belum diaktifkan pada proyek Supabase. Aktifkan enrollment dan verifikasi WebAuthn di pengaturan Auth, lalu atur Relying Party sesuai domain aplikasi."
-          : `Pendaftaran passkey gagal: ${errorMessage}`,
-      );
-      setMessageIsError(true);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function verifyAndRecord(action: AttendanceAction) {
-    if (!supabase || !factorId) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      const rpId = window.location.hostname;
-      const rpOrigins = [window.location.origin];
-      const { data: challenge, error: challengeError } =
-        await supabase.auth.mfa.webauthn.challenge(
-          { factorId, webauthn: { rpId, rpOrigins } },
-          { request: { userVerification: "required" } },
-        );
-      if (challengeError) throw challengeError;
-      if (!challenge || challenge.webauthn.type !== "request") {
-        throw new Error("Server tidak mengembalikan tantangan verifikasi passkey.");
-      }
-      const credentialResponse = challenge.webauthn.credential_response;
-      if (!isAttendanceAuthenticationCredential(credentialResponse)) {
-        throw new Error("Respons passkey bukan hasil autentikasi yang valid.");
-      }
-
-      const { error: verifyError } = await supabase.auth.mfa.webauthn.verify({
-        factorId,
-        challengeId: challenge.challengeId,
-        webauthn: {
-          type: "request",
-          rpId,
-          rpOrigins,
-          credential_response: credentialResponse,
-        },
-      });
-      if (verifyError) throw verifyError;
-
       await submitAttendanceAction(action);
       setRecords(await fetchAttendanceRecords());
       setMessage(action === "check_in" ? "Check-in berhasil dicatat." : "Check-out berhasil dicatat.");
@@ -646,10 +555,10 @@ function AttendanceManager({
         <div className="module-welcome-copy">
           <span className="section-eyebrow">KEHADIRAN APARATUR DESA</span>
           <h1>Absensi Harian</h1>
-          <p>Catat kehadiran dengan passkey dan verifikasi biometrik di perangkat Anda.</p>
+          <p>Catat kehadiran harian menggunakan akun Anda.</p>
           <div className="module-date"><CalendarDays size={15} /> {formatAttendanceDate(getJakartaDateString())}</div>
         </div>
-        <div className="module-art"><span><Fingerprint size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+        <div className="module-art"><span><ClipboardCheck size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
       </section>
 
       {!user ? (
@@ -687,39 +596,23 @@ function AttendanceManager({
 
             <section className="attendance-panel attendance-verify-panel">
               <div className="attendance-verify-heading">
-                <span className="attendance-icon"><Fingerprint size={22} /></span>
+                <span className="attendance-icon"><ShieldCheck size={22} /></span>
                 <div>
-                  <h2>{factorId ? "Verifikasi biometrik" : "Siapkan passkey"}</h2>
-                  <p>{factorId ? "Konfirmasi kehadiran menggunakan biometrik perangkat." : "Daftarkan passkey agar absensi dapat diverifikasi."}</p>
+                  <h2>Konfirmasi kehadiran</h2>
+                  <p>Catat kehadiran menggunakan akun yang sedang masuk.</p>
                 </div>
               </div>
               <p className="attendance-privacy-note">
-                Wajah atau sidik jari diperiksa oleh perangkat. Data biometrik tidak dikirim atau disimpan oleh aplikasi.
+                Waktu dicatat otomatis oleh server. Riwayat absensi hanya dapat dilihat oleh pemilik akun.
               </p>
-              {!supportsDevicePasskey && (
-                <div className="attendance-feedback attendance-feedback-error" role="status">
-                  Passkey memerlukan browser yang mendukung WebAuthn dan koneksi HTTPS. Localhost dapat digunakan untuk pengujian.
-                </div>
-              )}
-              {factorId ? (
-                <button
-                  className="attendance-primary-button"
-                  disabled={busy || loading || !supportsDevicePasskey || !nextAction}
-                  onClick={() => nextAction && verifyAndRecord(nextAction)}
-                >
-                  {busy ? "Memverifikasi..." : nextAction === "check_in" ? "Verifikasi & Check-in" : nextAction === "check_out" ? "Verifikasi & Check-out" : "Absensi hari ini lengkap"}
-                  {!busy && nextAction && <ArrowRight size={15} />}
-                </button>
-              ) : (
-                <button
-                  className="attendance-primary-button"
-                  disabled={busy || loading || !supportsDevicePasskey}
-                  onClick={registerPasskey}
-                >
-                  {busy ? "Mendaftarkan..." : "Daftarkan passkey"}
-                  {!busy && <ArrowRight size={15} />}
-                </button>
-              )}
+              <button
+                className="attendance-primary-button"
+                disabled={busy || loading || !nextAction}
+                onClick={() => nextAction && verifyAndRecord(nextAction)}
+              >
+                {busy ? "Mencatat..." : nextAction === "check_in" ? "Check-in" : nextAction === "check_out" ? "Check-out" : "Absensi hari ini lengkap"}
+                {!busy && nextAction && <ArrowRight size={15} />}
+              </button>
             </section>
           </div>
 

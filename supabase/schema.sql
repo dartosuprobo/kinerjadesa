@@ -335,9 +335,6 @@ begin
   if v_user_id is null then
     raise exception using errcode = '42501', message = 'Silakan masuk terlebih dahulu.';
   end if;
-  if coalesce(auth.jwt() ->> 'aal', '') <> 'aal2' then
-    raise exception using errcode = '42501', message = 'Verifikasi passkey diperlukan sebelum mencatat absensi.';
-  end if;
   if p_action is null or p_action not in ('check_in', 'check_out') then
     raise exception using errcode = '22023', message = 'Jenis absensi tidak valid.';
   end if;

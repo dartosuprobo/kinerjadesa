@@ -35,9 +35,7 @@ on conflict (user_id) do update set role = 'admin';
 
 Hanya akun dengan role `admin` atau `superadmin` yang dapat mengelola pengumuman. Pembatasan tulis dan bucket Storage diberlakukan oleh Row Level Security di Supabase, bukan hanya oleh antarmuka. Gambar JPG, PNG, atau WebP serta lampiran PDF maksimal 5 MB dapat diunggah; berkas dapat dibaca publik.
 
-Fitur Absensi menggunakan faktor MFA WebAuthn/passkey Supabase. Pengguna masuk terlebih dahulu, lalu mendaftarkan passkey dan memverifikasi setiap check-in/check-out. Pencatatan di database dibatasi ke sesi MFA (`aal2`); biometrik tetap diproses di perangkat dan tidak dikirim ke aplikasi. WebAuthn memerlukan HTTPS (localhost dapat digunakan untuk pengujian). Jalankan ulang `supabase/schema.sql` untuk membuat tabel, kebijakan, dan fungsi Absensi.
-
-WebAuthn MFA juga harus diaktifkan pada konfigurasi Auth proyek Supabase (enrollment dan verification), terpisah dari skema SQL. Atur relying party (`rp_display_name`, `rp_id`, dan `rp_origins`) agar cocok dengan domain dan origin aplikasi. Di Supabase Cloud, periksa pengaturan Authentication untuk MFA/WebAuthn dan Passkeys; untuk proyek yang dikelola dengan Supabase CLI, pengaturan berada di `[auth.mfa.web_authn]` dan `[auth.webauthn]` pada `supabase/config.toml`.
+Fitur Absensi memerlukan akun yang sudah masuk, tetapi tidak lagi meminta passkey atau verifikasi biometrik. Passkey yang sebelumnya didaftarkan tidak perlu dihapus; fitur Absensi tidak menggunakannya. Check-in/check-out dan waktu dicatat oleh fungsi Supabase, sementara setiap pengguna hanya dapat membaca riwayat miliknya sendiri. Jalankan ulang `supabase/schema.sql` agar fungsi pencatatan mengizinkan sesi login biasa.
 
 ## Build produksi
 
