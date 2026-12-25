@@ -290,8 +290,8 @@ function App() {
             <Landmark size={21} strokeWidth={2.2} />
           </div>
           <div>
-            <div className="brand-name">ruang<span>desa</span></div>
-            <div className="brand-caption">PORTAL KABUPATEN TUBAN</div>
+            <div className="brand-name">Kinerja<span>Desa</span></div>
+            <div className="brand-caption">KABUPATEN TUBAN</div>
           </div>
           <button
             className="icon-button sidebar-close"
