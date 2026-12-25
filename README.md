@@ -37,6 +37,8 @@ Hanya akun dengan role `admin` atau `superadmin` yang dapat mengelola pengumuman
 
 Fitur berita mencakup daftar dan detail artikel, ringkasan, kategori, tanggal terbit, estimasi waktu baca, serta unggah gambar JPG/PNG/WebP hingga 5 MB.
 
+Superadmin dapat mengundang pengguna baru melalui menu **Pengguna** dan memilih role akun. Agar undangan berfungsi, deploy Supabase Edge Function dari `supabase/functions/admin-invite-user` dengan `supabase functions deploy admin-invite-user`. Fungsi memeriksa role superadmin di server sebelum mengundang pengguna dan menetapkan role; service-role key hanya digunakan di lingkungan Edge Function, tidak pernah di aplikasi browser. Pastikan URL aplikasi tercantum di Auth URL Configuration Supabase. Origin lokal dan `https://kinerjadesa.vercel.app` diizinkan secara default; untuk domain lain, atur secret `APP_ALLOWED_ORIGINS` sebagai daftar origin dipisahkan koma.
+
 Fitur Absensi memerlukan akun yang sudah masuk, tetapi tidak lagi meminta passkey atau verifikasi biometrik. Passkey yang sebelumnya didaftarkan tidak perlu dihapus; fitur Absensi tidak menggunakannya. Check-in/check-out dan waktu dicatat oleh fungsi Supabase, sementara setiap pengguna hanya dapat membaca riwayat miliknya sendiri. Jalankan ulang `supabase/schema.sql` agar fungsi pencatatan mengizinkan sesi login biasa.
 
 ## Build produksi

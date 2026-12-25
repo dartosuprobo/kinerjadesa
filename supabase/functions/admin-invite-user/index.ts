@@ -1,0 +1,148 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const defaultAllowedOrigins = [
+  "https://kinerjadesa.vercel.app",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+];
+
+function getCorsHeaders(origin: string | null): Record<string, string> | null {
+  const allowedOrigins = (
+    Deno.env.get("APP_ALLOWED_ORIGINS") ?? defaultAllowedOrigins.join(",")
+  )
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (origin && !allowedOrigins.includes(origin)) return null;
+
+  return {
+    "Access-Control-Allow-Origin": origin ?? defaultAllowedOrigins[0],
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Content-Type": "application/json",
+    "Vary": "Origin",
+  };
+}
+
+function jsonResponse(
+  body: Record<string, string>,
+  status: number,
+  headers: Record<string, string>,
+) {
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+Deno.serve(async (request: Request) => {
+  const headers = getCorsHeaders(request.headers.get("Origin"));
+  if (!headers) {
+    return new Response("Origin not allowed.", { status: 403 });
+  }
+  if (request.method === "OPTIONS") {
+    return new Response("ok", { headers });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed." }, 405, headers);
+  }
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const authorization = request.headers.get("Authorization");
+  if (!supabaseUrl || !anonKey || !serviceRoleKey) {
+    console.error("Required Supabase Edge Function environment variables are missing.");
+    return jsonResponse({ error: "Fungsi undangan belum dikonfigurasi." }, 500, headers);
+  }
+  if (!authorization?.startsWith("Bearer ")) {
+    return jsonResponse({ error: "Silakan masuk dengan akun superadmin." }, 401, headers);
+  }
+
+  let input: Record<string, unknown>;
+  try {
+    const body: unknown = await request.json();
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+      return jsonResponse({ error: "Data undangan tidak valid." }, 400, headers);
+    }
+    input = body as Record<string, unknown>;
+  } catch {
+    return jsonResponse({ error: "Format permintaan tidak valid." }, 400, headers);
+  }
+
+  const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
+  const fullName = typeof input.fullName === "string" ? input.fullName.trim() : "";
+  const role = input.role;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    return jsonResponse({ error: "Alamat email tidak valid." }, 400, headers);
+  }
+  if (!fullName || fullName.length > 100) {
+    return jsonResponse({ error: "Nama wajib diisi dan maksimal 100 karakter." }, 400, headers);
+  }
+  if (role !== "user" && role !== "admin" && role !== "superadmin") {
+    return jsonResponse({ error: "Peran akun tidak valid." }, 400, headers);
+  }
+
+  try {
+    const accessToken = authorization.slice("Bearer ".length);
+    const callerClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authorization } },
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: callerData, error: callerError } = await callerClient.auth.getUser(accessToken);
+    if (callerError || !callerData.user) {
+      return jsonResponse({ error: "Sesi masuk tidak valid atau sudah berakhir." }, 401, headers);
+    }
+
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+    const { data: callerRole, error: roleLookupError } = await adminClient
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", callerData.user.id)
+      .maybeSingle();
+    if (roleLookupError) {
+      console.error("Unable to check caller role:", roleLookupError);
+      return jsonResponse({ error: "Peran akun tidak dapat diverifikasi." }, 500, headers);
+    }
+    if (callerRole?.role !== "superadmin") {
+      return jsonResponse({ error: "Hanya superadmin yang dapat menambahkan pengguna." }, 403, headers);
+    }
+
+    const { data: invitation, error: inviteError } =
+      await adminClient.auth.admin.inviteUserByEmail(email, {
+        data: { full_name: fullName },
+      });
+    if (inviteError) {
+      return jsonResponse({ error: `Undangan gagal dikirim: ${inviteError.message}` }, 400, headers);
+    }
+    if (!invitation.user) {
+      console.error("Supabase returned no user after sending an invitation.");
+      return jsonResponse({ error: "Undangan terkirim, tetapi akun tidak dapat dikonfirmasi." }, 500, headers);
+    }
+
+    const { error: updateRoleError } = await adminClient
+      .from("user_roles")
+      .upsert(
+        { user_id: invitation.user.id, role },
+        { onConflict: "user_id" },
+      );
+    if (updateRoleError) {
+      console.error("Invitation sent, but role assignment failed:", updateRoleError);
+      return jsonResponse(
+        { error: "Undangan terkirim, tetapi peran gagal disimpan. Periksa user_roles di Supabase." },
+        500,
+        headers,
+      );
+    }
+
+    return jsonResponse(
+      { message: `Undangan berhasil dikirim ke ${email} dengan peran ${role}.` },
+      200,
+      headers,
+    );
+  } catch (error: unknown) {
+    console.error("Unexpected error while inviting user:", error);
+    return jsonResponse({ error: "Terjadi kesalahan saat memproses undangan pengguna." }, 500, headers);
+  }
+});

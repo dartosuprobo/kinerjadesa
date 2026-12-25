@@ -30,6 +30,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   Users,
+  UserPlus,
   UsersRound,
   X,
 } from "lucide-react";
@@ -71,6 +72,7 @@ const navigation = [
   { label: "Penugasan", icon: BriefcaseBusiness },
   { label: "Pengumuman", icon: Megaphone },
   { label: "Berita", icon: BookOpen },
+  { label: "Pengguna", icon: UserPlus },
   { label: "Aparatur", icon: Users },
   { label: "BPD", icon: Landmark },
   { label: "PKK", icon: HandHeart },
@@ -86,6 +88,7 @@ const moduleDescriptions: Record<string, string> = {
   Penugasan: "Lihat tugas aktif, tenggat, dan progres pekerjaan desa.",
   Pengumuman: "Informasi terbaru dan agenda penting untuk seluruh warga.",
   Berita: "Cerita, kabar, dan kegiatan terbaru dari wilayah Tuban.",
+  Pengguna: "Undang pengguna dan tetapkan peran akun.",
   Aparatur: "Kenali perangkat desa dan temukan layanan yang dibutuhkan.",
   BPD: "Informasi lembaga dan kegiatan Badan Permusyawaratan Desa.",
   PKK: "Program pemberdayaan keluarga dan kegiatan PKK desa.",
@@ -280,7 +283,9 @@ function App() {
 
         <div className="nav-heading">MENU UTAMA</div>
         <nav className="side-nav" aria-label="Menu utama">
-          {navigation.map(({ label, icon: Icon }) => (
+          {navigation
+            .filter(({ label }) => label !== "Pengguna" || authRole === "superadmin")
+            .map(({ label, icon: Icon }) => (
             <button
               className={`nav-item ${activeModule === label ? "active" : ""}`}
               key={label}
@@ -289,7 +294,7 @@ function App() {
               <Icon size={18} strokeWidth={1.9} />
               <span>{label}</span>
             </button>
-          ))}
+            ))}
         </nav>
 
         <div className="sidebar-bottom">
@@ -370,6 +375,8 @@ function App() {
               canManage={authRole === "admin" || authRole === "superadmin"}
               onBack={() => chooseModule("Beranda")}
             />
+          ) : activeModule === "Pengguna" && authRole === "superadmin" ? (
+            <UserManagement onBack={() => chooseModule("Beranda")} />
           ) : activeModule === "Absensi" ? (
             <AttendanceManager
               user={authUser}
@@ -699,7 +706,7 @@ function Dashboard({
       <section className="section-block main-menu-section">
         <SectionHeading eyebrow="KINERJA DESA KABUPATEN TUBAN" title="Menu utama" />
         <div className="quick-menu-grid">
-          {navigation.slice(1).map(({ label, icon: Icon }, index) => (
+          {navigation.slice(1).filter(({ label }) => label !== "Pengguna").map(({ label, icon: Icon }, index) => (
             <button className="quick-menu-item" key={label} onClick={() => onChooseModule(label)}>
               <span className={`quick-icon quick-icon-${index % 8}`}><Icon size={22} strokeWidth={1.9} /></span>
               <span>{label}</span>
@@ -1348,6 +1355,112 @@ function AnnouncementManager({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function UserManagement({ onBack }: { onBack: () => void }) {
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) {
+      setErrorMessage("Konfigurasi Supabase belum tersedia.");
+      return;
+    }
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const email = String(formData.get("email") ?? "").trim();
+    const fullName = String(formData.get("full_name") ?? "").trim();
+    const roleValue = String(formData.get("role") ?? "user");
+    if (roleValue !== "user" && roleValue !== "admin" && roleValue !== "superadmin") {
+      setErrorMessage("Peran akun tidak valid.");
+      return;
+    }
+    const role: UserRole = roleValue;
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      const { data, error } = await supabase.functions.invoke("admin-invite-user", {
+        body: { email, fullName, role },
+      });
+      if (error) throw error;
+
+      const response = data as { message?: unknown } | null;
+      if (typeof response?.message !== "string") {
+        throw new Error("Fungsi undangan tidak mengembalikan konfirmasi.");
+      }
+
+      setSuccessMessage(response.message);
+      form.reset();
+    } catch (error: unknown) {
+      let message = getErrorMessage(error);
+      if (typeof error === "object" && error !== null && "context" in error && error.context instanceof Response) {
+        const responseBody: unknown = await error.context.clone().json().catch(() => null);
+        if (
+          typeof responseBody === "object" &&
+          responseBody !== null &&
+          "error" in responseBody &&
+          typeof responseBody.error === "string"
+        ) {
+          message = responseBody.error;
+        }
+      }
+      setErrorMessage(`Pengguna gagal ditambahkan: ${message}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="announcement-manager user-manager">
+      <div className="module-breadcrumb"><button onClick={onBack}>Beranda</button><ChevronRight size={14} /><strong>Pengguna</strong></div>
+      <section className="module-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">AKSES ADMINISTRATOR</span>
+          <h1>Kelola Pengguna</h1>
+          <p>Undang akun baru dan tentukan perannya di portal Kinerja Desa.</p>
+        </div>
+        <div className="module-art"><span><UserPlus size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      <section className="announcement-editor">
+        <div className="announcement-editor-heading">
+          <span className="module-info-icon"><UserPlus size={17} /></span>
+          <div><h2>Undang pengguna</h2><p>Pengguna akan menerima email untuk menyelesaikan pendaftaran dan membuat kata sandi.</p></div>
+        </div>
+        <form className="announcement-form" onSubmit={handleSubmit}>
+          <label className="announcement-field">
+            <span>Nama</span>
+            <input name="full_name" type="text" maxLength={100} placeholder="Nama pengguna" required />
+          </label>
+          <label className="announcement-field">
+            <span>Email</span>
+            <input name="email" type="email" maxLength={254} autoComplete="email" placeholder="nama@email.com" required />
+          </label>
+          <label className="announcement-field">
+            <span>Peran akun</span>
+            <select name="role" defaultValue="user">
+              <option value="user">Pengguna</option>
+              <option value="admin">Admin</option>
+              <option value="superadmin">Superadmin</option>
+            </select>
+          </label>
+          {!supabase && <div className="login-message" role="alert">Konfigurasi Supabase belum tersedia.</div>}
+          {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+          {successMessage && <div className="announcement-success" role="status">{successMessage}</div>}
+          <button className="announcement-submit" type="submit" disabled={saving || !supabase}>
+            {saving ? "Mengirim undangan..." : "Kirim undangan"}
+            {!saving && <ArrowRight size={16} />}
+          </button>
+        </form>
+        <p className="user-manager-note"><ShieldCheck size={15} /> Hanya superadmin yang dapat membuka halaman ini. Penetapan peran juga diverifikasi di server.</p>
+      </section>
     </div>
   );
 }
