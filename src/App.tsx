@@ -1,0 +1,1462 @@
+import { useEffect, useState, type FormEvent } from "react";
+import type { MFAVerifyWebauthnParams } from "@supabase/supabase-js";
+import {
+  Activity,
+  ArrowRight,
+  ArrowUpRight,
+  BookOpen,
+  BriefcaseBusiness,
+  CalendarDays,
+  Check,
+  ChevronRight,
+  ChevronLeft,
+  CircleHelp,
+  ClipboardCheck,
+  Clock3,
+  Download,
+  FileChartColumnIncreasing,
+  FileText,
+  HandHeart,
+  Home,
+  Landmark,
+  LockKeyhole,
+  LogIn,
+  LogOut,
+  MapPin,
+  Mail,
+  Menu,
+  Megaphone,
+  Moon,
+  Fingerprint,
+  Shield,
+  ShieldCheck,
+  ShoppingBag,
+  Users,
+  UsersRound,
+  X,
+} from "lucide-react";
+import {
+  createAnnouncement,
+  deleteAnnouncement,
+  deleteAnnouncementFile,
+  deleteAnnouncementImage,
+  fetchAttendanceRecords,
+  fetchAnnouncements,
+  fetchDashboardData,
+  fetchUserRole,
+  getAnnouncementFileDownloadUrl,
+  getAnnouncementImageDownloadUrl,
+  supabase,
+  submitAttendanceAction,
+  uploadAnnouncementFile,
+  uploadAnnouncementImage,
+  updateAnnouncement,
+  type Announcement,
+  type AttendanceAction,
+  type AttendanceRecord,
+  type DashboardData,
+  type NewAnnouncement,
+  type UserRole,
+} from "./data";
+
+const navigation = [
+  { label: "Beranda", icon: Home },
+  { label: "Absensi", icon: ClipboardCheck },
+  { label: "Penugasan", icon: BriefcaseBusiness },
+  { label: "Pengumuman", icon: Megaphone },
+  { label: "Berita", icon: BookOpen },
+  { label: "Aparatur", icon: Users },
+  { label: "BPD", icon: Landmark },
+  { label: "PKK", icon: HandHeart },
+  { label: "APBDesa", icon: FileChartColumnIncreasing },
+  { label: "RT / RW", icon: MapPin },
+  { label: "Posyandu", icon: Activity },
+  { label: "Poskamling", icon: Shield },
+  { label: "UMKM", icon: ShoppingBag },
+];
+
+const moduleDescriptions: Record<string, string> = {
+  Absensi: "Pantau kehadiran aparatur dan isi presensi harian.",
+  Penugasan: "Lihat tugas aktif, tenggat, dan progres pekerjaan desa.",
+  Pengumuman: "Informasi terbaru dan agenda penting untuk seluruh warga.",
+  Berita: "Cerita, kabar, dan kegiatan terbaru dari wilayah Tuban.",
+  Aparatur: "Kenali perangkat desa dan temukan layanan yang dibutuhkan.",
+  BPD: "Informasi lembaga dan kegiatan Badan Permusyawaratan Desa.",
+  PKK: "Program pemberdayaan keluarga dan kegiatan PKK desa.",
+  APBDesa: "Transparansi anggaran dan realisasi pembangunan desa.",
+  "RT / RW": "Data wilayah, pengurus, dan layanan lingkungan warga.",
+  Posyandu: "Jadwal layanan kesehatan ibu, anak, dan keluarga.",
+  Poskamling: "Jadwal ronda malam dan informasi keamanan lingkungan.",
+  UMKM: "Temukan produk lokal dan dukung usaha warga desa.",
+};
+
+const emptyDashboardData: DashboardData = {
+  subdistricts: [],
+  villages: [],
+  announcements: [],
+  news: [],
+  products: [],
+  shifts: [],
+};
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  }).format(new Date(`${value}T00:00:00`));
+}
+
+function formatRupiah(value: number) {
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0,
+  }).format(value);
+}
+
+function getErrorMessage(error: unknown) {
+  if (error instanceof Error) return error.message;
+
+  if (typeof error === "object" && error !== null && "message" in error) {
+    const message = typeof error.message === "string" ? error.message : "";
+    const code = "code" in error && typeof error.code === "string" ? error.code : "";
+    const hint = "hint" in error && typeof error.hint === "string" ? error.hint : "";
+
+    if (code === "42501") {
+      return `Izin akses belum diberikan. ${hint || message}`;
+    }
+    if (code === "PGRST205") {
+      return `Tabel Supabase belum ditemukan. Jalankan supabase/schema.sql di SQL Editor. ${message}`;
+    }
+    return [message, hint].filter(Boolean).join(" ");
+  }
+
+  return "Supabase mengembalikan kesalahan tanpa rincian.";
+}
+
+function App() {
+  const [activeModule, setActiveModule] = useState("Beranda");
+  const [data, setData] = useState<DashboardData>(emptyDashboardData);
+  const [loading, setLoading] = useState(true);
+  const [dataError, setDataError] = useState("");
+  const [accessError, setAccessError] = useState("");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [authUser, setAuthUser] = useState<{ id: string; email?: string } | null>(null);
+  const [authRole, setAuthRole] = useState<UserRole>("user");
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginMessage, setLoginMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setDataError("");
+    fetchDashboardData()
+      .then((result) => {
+        if (active) setData(result);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setDataError(`Data Supabase gagal dimuat: ${getErrorMessage(error)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthUser(session?.user ?? null);
+    });
+
+    return () => {
+      authListener.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (!authUser) {
+      setAuthRole("user");
+      setAccessError("");
+      return () => {
+        active = false;
+      };
+    }
+
+    fetchUserRole(authUser.id)
+      .then((role) => {
+        if (active) {
+          setAuthRole(role);
+          setAccessError("");
+        }
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setAuthRole("user");
+          setAccessError(`Peran akun gagal dimuat: ${getErrorMessage(error)}`);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authUser?.id]);
+
+  function chooseModule(label: string) {
+    setActiveModule(label);
+    setMobileMenuOpen(false);
+  }
+
+  async function handleLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) {
+      setLoginMessage("Login belum tersedia karena konfigurasi Supabase belum diatur.");
+      return;
+    }
+
+    const formData = new FormData(event.currentTarget);
+    const email = String(formData.get("email") ?? "").trim();
+    const password = String(formData.get("password") ?? "");
+    setLoginLoading(true);
+    setLoginMessage("");
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) {
+        setLoginMessage(`Gagal masuk: ${error.message}`);
+        return;
+      }
+
+      setLoginOpen(false);
+    } catch (error: unknown) {
+      setLoginMessage(`Gagal masuk: ${getErrorMessage(error)}`);
+    } finally {
+      setLoginLoading(false);
+    }
+  }
+
+  async function handleLogout() {
+    if (!supabase) return;
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) setDataError(`Gagal keluar: ${error.message}`);
+    } catch (error: unknown) {
+      setDataError(`Gagal keluar: ${getErrorMessage(error)}`);
+    }
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className={`sidebar ${mobileMenuOpen ? "sidebar-open" : ""}`}>
+        <div className="brand">
+          <div className="brand-mark">
+            <Landmark size={21} strokeWidth={2.2} />
+          </div>
+          <div>
+            <div className="brand-name">ruang<span>desa</span></div>
+            <div className="brand-caption">PORTAL KABUPATEN TUBAN</div>
+          </div>
+          <button
+            className="icon-button sidebar-close"
+            aria-label="Tutup menu"
+            onClick={() => setMobileMenuOpen(false)}
+          >
+            <X size={19} />
+          </button>
+        </div>
+
+        <div className="nav-heading">MENU UTAMA</div>
+        <nav className="side-nav" aria-label="Menu utama">
+          {navigation.map(({ label, icon: Icon }) => (
+            <button
+              className={`nav-item ${activeModule === label ? "active" : ""}`}
+              key={label}
+              onClick={() => chooseModule(label)}
+            >
+              <Icon size={18} strokeWidth={1.9} />
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="help-card">
+            <div className="help-icon"><CircleHelp size={17} /></div>
+            <div>
+              <strong>Butuh bantuan?</strong>
+              <span>Hubungi admin desa</span>
+            </div>
+            <ChevronRight size={16} className="help-arrow" />
+          </div>
+        </div>
+      </aside>
+
+      {mobileMenuOpen && (
+        <button
+          className="sidebar-scrim"
+          aria-label="Tutup navigasi"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      <main className="main-area">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              className="icon-button mobile-menu-button"
+              aria-label="Buka menu"
+              onClick={() => setMobileMenuOpen(true)}
+            >
+              <Menu size={21} />
+            </button>
+            <div className="breadcrumb">
+              <span>Kabupaten Tuban</span>
+              <ChevronRight size={15} />
+              <strong>{activeModule}</strong>
+            </div>
+          </div>
+          {authUser ? (
+            <button className="login-button logged-in" onClick={handleLogout}>
+              <LogOut size={15} />
+              <span>Keluar</span>
+            </button>
+          ) : (
+            <button
+              className="login-button"
+              onClick={() => {
+                setLoginMessage("");
+                setLoginOpen(true);
+              }}
+            >
+              <LogIn size={15} />
+              <span>Masuk</span>
+            </button>
+          )}
+        </header>
+
+        <div className="page-content">
+          {(dataError || accessError) && (
+            <div className="data-alert" role="alert">
+              <span>{dataError || accessError}</span>
+              <button onClick={() => { setDataError(""); setAccessError(""); }} aria-label="Tutup pesan"><X size={16} /></button>
+            </div>
+          )}
+          {activeModule === "Beranda" ? (
+            <Dashboard
+              data={data}
+              loading={loading}
+              onChooseModule={chooseModule}
+            />
+          ) : activeModule === "Pengumuman" ? (
+            <AnnouncementManager
+              canManage={authRole === "admin" || authRole === "superadmin"}
+              onBack={() => chooseModule("Beranda")}
+            />
+          ) : activeModule === "Absensi" ? (
+            <AttendanceManager
+              user={authUser}
+              onLogin={() => {
+                setLoginMessage("");
+                setLoginOpen(true);
+              }}
+            />
+          ) : (
+            <ModuleView module={activeModule} onBack={() => chooseModule("Beranda")} />
+          )}
+          <footer className="page-footer">
+            <span>© {new Date().getFullYear()} Kinerja Desa · Kabupaten Tuban</span>
+            <span className="footer-status">
+              <span />
+              {dataError ? "Koneksi Supabase bermasalah" : supabase ? "Data Supabase" : "Supabase belum dikonfigurasi"}
+            </span>
+          </footer>
+        </div>
+      </main>
+
+      <nav className="mobile-bottom-nav" aria-label="Navigasi bawah">
+        {[
+          { label: "Beranda", icon: Home },
+          { label: "Layanan", icon: ClipboardCheck },
+          { label: "Informasi", icon: BookOpen },
+          { label: "Profil", icon: Users },
+        ].map(({ label, icon: Icon }) => {
+          const selected =
+            (label === "Beranda" && activeModule === "Beranda") ||
+            (label === "Layanan" &&
+              ["Absensi", "Penugasan"].includes(activeModule)) ||
+            (label === "Informasi" &&
+              ["Pengumuman", "Berita"].includes(activeModule)) ||
+            (label === "Profil" &&
+              ["Aparatur", "BPD", "PKK", "APBDesa", "RT / RW", "Posyandu", "Poskamling", "UMKM"].includes(activeModule));
+          return (
+            <button
+              className={`bottom-nav-item ${selected ? "active" : ""}`}
+              key={label}
+              onClick={() => {
+                if (label === "Beranda") chooseModule("Beranda");
+                else if (label === "Layanan") chooseModule("Absensi");
+                else if (label === "Informasi") chooseModule("Pengumuman");
+                else chooseModule("Aparatur");
+              }}
+            >
+              <Icon size={20} strokeWidth={selected ? 2.2 : 1.8} />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {loginOpen && (
+        <div className="login-backdrop">
+          <section className="login-dialog" role="dialog" aria-modal="true" aria-labelledby="login-title">
+            <button
+              className="icon-button login-close"
+              aria-label="Tutup form masuk"
+              onClick={() => setLoginOpen(false)}
+            >
+              <X size={18} />
+            </button>
+            <div className="login-mark"><LockKeyhole size={21} /></div>
+            <span className="login-eyebrow">KINERJA DESA · KABUPATEN TUBAN</span>
+            <h2 id="login-title">Selamat datang</h2>
+            <p>Masuk untuk melanjutkan ke layanan desa.</p>
+            <form onSubmit={handleLogin}>
+              <label>
+                <span>Email</span>
+                <span className="login-input-wrap"><Mail size={16} /><input type="email" name="email" autoComplete="username" placeholder="nama@email.com" required /></span>
+              </label>
+              <label>
+                <span>Kata sandi</span>
+                <span className="login-input-wrap"><LockKeyhole size={16} /><input type="password" name="password" autoComplete="current-password" placeholder="Masukkan kata sandi" required /></span>
+              </label>
+              {loginMessage && <div className="login-message" role="alert">{loginMessage}</div>}
+              {!supabase && <div className="login-message" role="status">Login memerlukan konfigurasi Supabase.</div>}
+              <button className="login-submit" type="submit" disabled={loginLoading || !supabase}>
+                {loginLoading ? "Memproses..." : "Masuk"}
+                {!loginLoading && <ArrowRight size={16} />}
+              </button>
+            </form>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function getJakartaDateString() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+  return `${year}-${month}-${day}`;
+}
+
+function formatAttendanceDate(value: string) {
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(`${value}T00:00:00+07:00`));
+}
+
+function formatAttendanceTime(value: string | null) {
+  if (!value) return "—";
+  return new Intl.DateTimeFormat("id-ID", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Jakarta",
+  }).format(new Date(value));
+}
+
+type AttendanceAuthenticationCredential =
+  MFAVerifyWebauthnParams<"request">["webauthn"]["credential_response"];
+type AttendanceRegistrationCredential =
+  MFAVerifyWebauthnParams<"create">["webauthn"]["credential_response"];
+
+function isAttendanceAuthenticationCredential(
+  credential: AttendanceAuthenticationCredential | AttendanceRegistrationCredential,
+): credential is AttendanceAuthenticationCredential {
+  return (
+    "authenticatorData" in credential.response &&
+    "signature" in credential.response
+  );
+}
+
+function AttendanceManager({
+  user,
+  onLogin,
+}: {
+  user: { id: string; email?: string } | null;
+  onLogin: () => void;
+}) {
+  const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [factorId, setFactorId] = useState("");
+  const [loading, setLoading] = useState(Boolean(user));
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [messageIsError, setMessageIsError] = useState(false);
+  const supportsDevicePasskey =
+    typeof window !== "undefined" &&
+    window.isSecureContext &&
+    "PublicKeyCredential" in window;
+
+  useEffect(() => {
+    if (!user || !supabase) {
+      setLoading(false);
+      setRecords([]);
+      setFactorId("");
+      return;
+    }
+
+    let active = true;
+    setLoading(true);
+    setMessage("");
+    Promise.all([fetchAttendanceRecords(), supabase.auth.mfa.listFactors()])
+      .then(([attendance, factors]) => {
+        if (factors.error) throw factors.error;
+        if (!active) return;
+        const verifiedFactor = factors.data?.all.find(
+          (factor) => factor.factor_type === "webauthn" && factor.status === "verified",
+        );
+        setRecords(attendance);
+        setFactorId(verifiedFactor?.id ?? "");
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setMessage(`Data absensi gagal dimuat: ${getErrorMessage(error)}`);
+          setMessageIsError(true);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.id]);
+
+  async function registerPasskey() {
+    if (!supabase) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.auth.mfa.webauthn.register(
+        { friendlyName: "Absensi Kinerja Desa" },
+        { authenticatorSelection: { userVerification: "required" } },
+      );
+      if (error) throw error;
+
+      const { data: factors, error: factorError } = await supabase.auth.mfa.listFactors();
+      if (factorError) throw factorError;
+      const verifiedFactor = factors?.all.find(
+        (factor) => factor.factor_type === "webauthn" && factor.status === "verified",
+      );
+      setFactorId(verifiedFactor?.id ?? "");
+      setMessage(
+        verifiedFactor
+          ? "Passkey berhasil didaftarkan. Anda dapat melakukan absensi."
+          : "Pendaftaran selesai, tetapi passkey terverifikasi belum ditemukan. Muat ulang halaman atau hubungi admin.",
+      );
+      setMessageIsError(!verifiedFactor);
+    } catch (error: unknown) {
+      const errorMessage = getErrorMessage(error);
+      setMessage(
+        errorMessage.includes("MFA enroll is disabled for WebAuthn")
+          ? "WebAuthn MFA belum diaktifkan pada proyek Supabase. Aktifkan enrollment dan verifikasi WebAuthn di pengaturan Auth, lalu atur Relying Party sesuai domain aplikasi."
+          : `Pendaftaran passkey gagal: ${errorMessage}`,
+      );
+      setMessageIsError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verifyAndRecord(action: AttendanceAction) {
+    if (!supabase || !factorId) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      const rpId = window.location.hostname;
+      const rpOrigins = [window.location.origin];
+      const { data: challenge, error: challengeError } =
+        await supabase.auth.mfa.webauthn.challenge(
+          { factorId, webauthn: { rpId, rpOrigins } },
+          { request: { userVerification: "required" } },
+        );
+      if (challengeError) throw challengeError;
+      if (!challenge || challenge.webauthn.type !== "request") {
+        throw new Error("Server tidak mengembalikan tantangan verifikasi passkey.");
+      }
+      const credentialResponse = challenge.webauthn.credential_response;
+      if (!isAttendanceAuthenticationCredential(credentialResponse)) {
+        throw new Error("Respons passkey bukan hasil autentikasi yang valid.");
+      }
+
+      const { error: verifyError } = await supabase.auth.mfa.webauthn.verify({
+        factorId,
+        challengeId: challenge.challengeId,
+        webauthn: {
+          type: "request",
+          rpId,
+          rpOrigins,
+          credential_response: credentialResponse,
+        },
+      });
+      if (verifyError) throw verifyError;
+
+      await submitAttendanceAction(action);
+      setRecords(await fetchAttendanceRecords());
+      setMessage(action === "check_in" ? "Check-in berhasil dicatat." : "Check-out berhasil dicatat.");
+      setMessageIsError(false);
+    } catch (error: unknown) {
+      setMessage(`Absensi gagal: ${getErrorMessage(error)}`);
+      setMessageIsError(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const todayRecord = records.find((record) => record.work_date === getJakartaDateString());
+  const nextAction: AttendanceAction | null = !todayRecord
+    ? "check_in"
+    : todayRecord.check_out
+      ? null
+      : "check_out";
+
+  return (
+    <div className="module-page attendance-page">
+      <div className="module-breadcrumb">
+        <span>Beranda</span><ChevronRight size={14} /><strong>Absensi</strong>
+      </div>
+      <section className="module-welcome attendance-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">KEHADIRAN APARATUR DESA</span>
+          <h1>Absensi Harian</h1>
+          <p>Catat kehadiran dengan passkey dan verifikasi biometrik di perangkat Anda.</p>
+          <div className="module-date"><CalendarDays size={15} /> {formatAttendanceDate(getJakartaDateString())}</div>
+        </div>
+        <div className="module-art"><span><Fingerprint size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      {!user ? (
+        <section className="attendance-panel attendance-login-panel">
+          <span className="attendance-icon"><ShieldCheck size={23} /></span>
+          <h2>Masuk untuk melakukan absensi</h2>
+          <p>Absensi terhubung ke akun Anda agar catatan kehadiran hanya dapat dilihat oleh pemiliknya.</p>
+          <button className="attendance-primary-button" onClick={onLogin}>
+            Masuk <ArrowRight size={15} />
+          </button>
+        </section>
+      ) : (
+        <>
+          <div className="attendance-main-grid">
+            <section className="attendance-panel attendance-today-panel">
+              <div className="attendance-panel-heading">
+                <div>
+                  <span className="section-eyebrow">STATUS HARI INI</span>
+                  <h2>{todayRecord ? (todayRecord.check_out ? "Absensi selesai" : "Sedang bertugas") : "Belum check-in"}</h2>
+                </div>
+                <span className={`attendance-status ${todayRecord ? "attendance-status-active" : ""}`}>
+                  {todayRecord ? (todayRecord.check_out ? "LENGKAP" : "AKTIF") : "BELUM HADIR"}
+                </span>
+              </div>
+              <div className="attendance-times">
+                <div><span>Check-in</span><strong>{formatAttendanceTime(todayRecord?.check_in ?? null)}</strong></div>
+                <div><span>Check-out</span><strong>{formatAttendanceTime(todayRecord?.check_out ?? null)}</strong></div>
+              </div>
+              {message && (
+                <div className={`attendance-feedback ${messageIsError ? "attendance-feedback-error" : ""}`} role={messageIsError ? "alert" : "status"}>
+                  {message}
+                </div>
+              )}
+            </section>
+
+            <section className="attendance-panel attendance-verify-panel">
+              <div className="attendance-verify-heading">
+                <span className="attendance-icon"><Fingerprint size={22} /></span>
+                <div>
+                  <h2>{factorId ? "Verifikasi biometrik" : "Siapkan passkey"}</h2>
+                  <p>{factorId ? "Konfirmasi kehadiran menggunakan biometrik perangkat." : "Daftarkan passkey agar absensi dapat diverifikasi."}</p>
+                </div>
+              </div>
+              <p className="attendance-privacy-note">
+                Wajah atau sidik jari diperiksa oleh perangkat. Data biometrik tidak dikirim atau disimpan oleh aplikasi.
+              </p>
+              {!supportsDevicePasskey && (
+                <div className="attendance-feedback attendance-feedback-error" role="status">
+                  Passkey memerlukan browser yang mendukung WebAuthn dan koneksi HTTPS. Localhost dapat digunakan untuk pengujian.
+                </div>
+              )}
+              {factorId ? (
+                <button
+                  className="attendance-primary-button"
+                  disabled={busy || loading || !supportsDevicePasskey || !nextAction}
+                  onClick={() => nextAction && verifyAndRecord(nextAction)}
+                >
+                  {busy ? "Memverifikasi..." : nextAction === "check_in" ? "Verifikasi & Check-in" : nextAction === "check_out" ? "Verifikasi & Check-out" : "Absensi hari ini lengkap"}
+                  {!busy && nextAction && <ArrowRight size={15} />}
+                </button>
+              ) : (
+                <button
+                  className="attendance-primary-button"
+                  disabled={busy || loading || !supportsDevicePasskey}
+                  onClick={registerPasskey}
+                >
+                  {busy ? "Mendaftarkan..." : "Daftarkan passkey"}
+                  {!busy && <ArrowRight size={15} />}
+                </button>
+              )}
+            </section>
+          </div>
+
+          <section className="attendance-panel attendance-history-panel">
+            <div className="attendance-panel-heading">
+              <div><span className="section-eyebrow">RIWAYAT PRIBADI</span><h2>Catatan kehadiran</h2></div>
+              {loading && <span className="attendance-loading">Memuat...</span>}
+            </div>
+            {records.length === 0 && !loading ? (
+              <p className="attendance-empty">Belum ada catatan kehadiran.</p>
+            ) : (
+              <div className="attendance-record-list">
+                {records.map((record) => (
+                  <div className="attendance-record" key={record.id}>
+                    <span className="attendance-record-date"><CalendarDays size={15} />{formatAttendanceDate(record.work_date)}</span>
+                    <span><small>Masuk</small><strong>{formatAttendanceTime(record.check_in)}</strong></span>
+                    <span><small>Pulang</small><strong>{formatAttendanceTime(record.check_out)}</strong></span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Dashboard({
+  data,
+  loading,
+  onChooseModule,
+}: {
+  data: DashboardData;
+  loading: boolean;
+  onChooseModule: (module: string) => void;
+}) {
+  const pinnedNotice = data.announcements.find((item) => item.is_pinned) ?? data.announcements[0];
+  const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
+  const currentDate = new Date();
+  const weekdayLabel = new Intl.DateTimeFormat("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(currentDate).toLocaleUpperCase("id-ID");
+
+  useEffect(() => {
+    if (!selectedAnnouncement) return;
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") setSelectedAnnouncement(null);
+    }
+
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [selectedAnnouncement]);
+
+  return (
+    <div className="dashboard">
+      <section className="welcome-row">
+        <div>
+          <div className="eyebrow"><span className="eyebrow-line" /> {weekdayLabel}</div>
+          <h1>Kinerja Desa Kabupaten Tuban <span className="wave">✦</span></h1>
+          <p>Informasi dan layanan publik Kabupaten Tuban.</p>
+        </div>
+      </section>
+
+      <BannerSlider onChooseModule={onChooseModule} />
+
+      <section className="section-block main-menu-section">
+        <SectionHeading eyebrow="KINERJA DESA KABUPATEN TUBAN" title="Menu utama" />
+        <div className="quick-menu-grid">
+          {navigation.slice(1).map(({ label, icon: Icon }, index) => (
+            <button className="quick-menu-item" key={label} onClick={() => onChooseModule(label)}>
+              <span className={`quick-icon quick-icon-${index % 8}`}><Icon size={22} strokeWidth={1.9} /></span>
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <div className="content-grid">
+        <section className="section-block announcement-card" id="pengumuman">
+          <SectionHeading
+            eyebrow="INFO TERBARU"
+            title="Pengumuman"
+            action="Semua pengumuman"
+            onAction={() => onChooseModule("Pengumuman")}
+          />
+          {loading && <div className="loading-line">Memuat informasi...</div>}
+          <div className="announcement-list">
+            {data.announcements.slice(0, 3).map((item, index) => (
+              <article
+                className="announcement-item announcement-open"
+                key={item.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Buka pengumuman: ${item.title}`}
+                onClick={() => setSelectedAnnouncement(item)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    setSelectedAnnouncement(item);
+                  }
+                }}
+              >
+                <div className={`announcement-date ${index === 0 ? "date-highlight" : ""}`}>
+                  <strong>{new Date(`${item.published_at}T00:00:00`).getDate()}</strong>
+                  <span>{new Intl.DateTimeFormat("id-ID", { month: "short" }).format(new Date(`${item.published_at}T00:00:00`))}</span>
+                </div>
+                {item.image_url && <img className="announcement-image" src={item.image_url} alt="" loading="lazy" />}
+                <div className="announcement-copy">
+                  <div className="announcement-meta"><span className="category-dot" />{item.category}{item.is_pinned && <span className="pinned-tag">PENTING</span>}</div>
+                  <h3>{item.title}</h3>
+                  <p>{item.body}</p>
+                </div>
+                <ChevronRight size={17} className="announcement-chevron" />
+              </article>
+            ))}
+            {!loading && data.announcements.length === 0 && <EmptyState label="Belum ada pengumuman terbaru." />}
+          </div>
+          {pinnedNotice && <div className="announcement-foot"><span><ShieldCheck size={14} /> Informasi resmi Kabupaten Tuban</span><span>Terakhir diperbarui hari ini</span></div>}
+        </section>
+
+        <section className="section-block news-card" id="berita">
+          <SectionHeading eyebrow="CERITA DARI DESA" title="Berita terbaru" action="Lihat semua" />
+          <div className="news-list">
+            {data.news.slice(0, 3).map((item, index) => (
+              <article className="news-item" key={item.id}>
+                <img src={item.image_url} alt="" className={`news-image news-image-${index}`} />
+                <div className="news-copy">
+                  <span className="news-category">{item.category}</span>
+                  <h3>{item.title}</h3>
+                  <div className="news-meta">{formatDate(item.published_at)} <span>·</span> {item.read_time} menit baca</div>
+                </div>
+                <ArrowUpRight size={15} className="news-arrow" />
+              </article>
+            ))}
+            {!loading && data.news.length === 0 && <EmptyState label="Belum ada berita terbaru." />}
+          </div>
+        </section>
+      </div>
+
+      <section className="section-block umkm-section" id="umkm">
+        <SectionHeading eyebrow="DARI WARGA, UNTUK KITA" title="Produk UMKM pilihan" action="Jelajahi produk" />
+        <div className="product-grid">
+          {data.products.slice(0, 3).map((product, index) => (
+            <article className="product-card" key={product.id}>
+              <div className="product-image-wrap">
+                <img className={`product-image product-image-${index}`} src={product.image_url} alt={product.name} />
+                <span className="product-category">{product.category}</span>
+                <button className="product-save" aria-label={`Simpan ${product.name}`}><HandHeart size={16} /></button>
+              </div>
+              <div className="product-info">
+                <div className="product-seller"><span className="seller-dot" /> {product.seller_name}</div>
+                <h3>{product.name}</h3>
+                <div className="product-bottom"><strong>{formatRupiah(product.price)}</strong><button aria-label={`Lihat ${product.name}`}><ArrowRight size={16} /></button></div>
+              </div>
+            </article>
+          ))}
+          {!loading && data.products.length === 0 && <EmptyState label="Belum ada produk UMKM." />}
+        </div>
+      </section>
+
+      <section className="shift-banner" id="poskamling">
+        <div className="shift-main">
+          <div className="shift-icon"><Moon size={21} /></div>
+          <div>
+            <span className="shift-eyebrow"><span /> JADWAL MALAM INI</span>
+            <h2>Piket Poskamling</h2>
+            <p>Terima kasih sudah menjaga lingkungan tetap aman.</p>
+          </div>
+        </div>
+        <div className="shift-schedule">
+          {data.shifts.slice(0, 3).map((shift, index) => (
+            <div className="shift-slot" key={shift.id}>
+              <div className="shift-slot-time"><Clock3 size={14} /> {shift.shift_time}</div>
+              <strong>{shift.neighborhood}</strong>
+              <span>{shift.members.join(" · ")}</span>
+              {index === 0 && <span className="shift-live">SEDANG BERJALAN</span>}
+            </div>
+          ))}
+          {!loading && data.shifts.length === 0 && <div className="shift-empty">Belum ada jadwal piket malam ini.</div>}
+        </div>
+        <button className="shift-arrow" aria-label="Lihat jadwal piket"><ArrowRight size={18} /></button>
+      </section>
+
+      {selectedAnnouncement && (
+        <div
+          className="announcement-detail-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSelectedAnnouncement(null);
+          }}
+        >
+          <section
+            className="announcement-detail-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="announcement-detail-title"
+          >
+            <button
+              className="icon-button announcement-detail-close"
+              type="button"
+              aria-label="Tutup pengumuman"
+              onClick={() => setSelectedAnnouncement(null)}
+            >
+              <X size={19} />
+            </button>
+            <div className="announcement-detail-meta">
+              <span className="announcement-detail-category">{selectedAnnouncement.category}</span>
+              <span>{formatDate(selectedAnnouncement.published_at)}</span>
+              {selectedAnnouncement.is_pinned && <span className="pinned-tag">PENTING</span>}
+            </div>
+            <h2 id="announcement-detail-title">{selectedAnnouncement.title}</h2>
+            <p className="announcement-detail-body">{selectedAnnouncement.body}</p>
+            {selectedAnnouncement.image_url && (
+              <div className="announcement-detail-media">
+                <img src={selectedAnnouncement.image_url} alt={selectedAnnouncement.title} />
+                <a
+                  className="announcement-download"
+                  href={selectedAnnouncement.image_path
+                    ? getAnnouncementImageDownloadUrl(selectedAnnouncement.image_path)
+                    : selectedAnnouncement.image_url}
+                  download
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Download size={15} /> Unduh gambar
+                </a>
+              </div>
+            )}
+            {selectedAnnouncement.attachment_url && (
+              <a
+                className="announcement-download"
+                href={selectedAnnouncement.attachment_path
+                  ? getAnnouncementFileDownloadUrl(selectedAnnouncement.attachment_path)
+                  : selectedAnnouncement.attachment_url}
+                download={selectedAnnouncement.attachment_name || true}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <FileText size={15} />
+                Unduh {selectedAnnouncement.attachment_name || "lampiran PDF"}
+              </a>
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const bannerSlides = [
+  {
+    eyebrow: "LAYANAN KABUPATEN TUBAN",
+    title: "Layanan desa, lebih mudah diakses",
+    description: "Jelajahi berbagai layanan publik untuk seluruh warga Tuban.",
+    action: "Jelajahi layanan",
+    module: "Absensi",
+    icon: Landmark,
+  },
+  {
+    eyebrow: "KABAR DAN INFORMASI",
+    title: "Informasi penting dari desa",
+    description: "Ikuti pengumuman dan cerita terbaru dari wilayah sekitar.",
+    action: "Baca pengumuman",
+    module: "Pengumuman",
+    icon: Megaphone,
+  },
+  {
+    eyebrow: "DUKUNG USAHA LOKAL",
+    title: "Produk lokal, kebanggaan Tuban",
+    description: "Temukan produk UMKM dan dukung usaha warga desa.",
+    action: "Lihat produk UMKM",
+    module: "UMKM",
+    icon: ShoppingBag,
+  },
+];
+
+function BannerSlider({ onChooseModule }: { onChooseModule: (module: string) => void }) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const activeSlide = bannerSlides[activeIndex];
+  const Icon = activeSlide.icon;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setActiveIndex((current) => (current + 1) % bannerSlides.length);
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  function showSlide(index: number) {
+    setActiveIndex((index + bannerSlides.length) % bannerSlides.length);
+  }
+
+  return (
+    <section className={`banner-slider banner-slide-${activeIndex}`} aria-label="Banner informasi">
+      <div className="banner-copy">
+        <span className="banner-eyebrow"><span />{activeSlide.eyebrow}</span>
+        <h2>{activeSlide.title}</h2>
+        <p>{activeSlide.description}</p>
+        <button className="banner-action" onClick={() => onChooseModule(activeSlide.module)}>
+          {activeSlide.action}<ArrowRight size={15} />
+        </button>
+      </div>
+      <div className="banner-art" aria-hidden="true">
+        <div className="banner-orbit banner-orbit-one" />
+        <div className="banner-orbit banner-orbit-two" />
+        <div className="banner-art-icon"><Icon size={48} strokeWidth={1.5} /></div>
+        <span className="banner-art-spark">✦</span>
+      </div>
+      <div className="banner-controls">
+        <button aria-label="Banner sebelumnya" onClick={() => showSlide(activeIndex - 1)}><ChevronLeft size={15} /></button>
+        <div className="banner-dots">
+          {bannerSlides.map((slide, index) => (
+            <button
+              aria-label={`Tampilkan banner ${index + 1}: ${slide.title}`}
+              aria-current={index === activeIndex}
+              className={index === activeIndex ? "active" : ""}
+              key={slide.title}
+              onClick={() => showSlide(index)}
+            />
+          ))}
+        </div>
+        <button aria-label="Banner berikutnya" onClick={() => showSlide(activeIndex + 1)}><ChevronRight size={15} /></button>
+      </div>
+    </section>
+  );
+}
+
+function SectionHeading({
+  eyebrow,
+  title,
+  action,
+  onAction,
+}: {
+  eyebrow: string;
+  title: string;
+  action?: string;
+  onAction?: () => void;
+}) {
+  return (
+    <div className="section-heading">
+      <div><span className="section-eyebrow">{eyebrow}</span><h2>{title}</h2></div>
+      {action && <button className="text-action" onClick={onAction}>{action}<ArrowRight size={15} /></button>}
+    </div>
+  );
+}
+
+function EmptyState({ label }: { label: string }) {
+  return <div className="empty-state"><FileText size={18} /><span>{label}</span></div>;
+}
+
+function AnnouncementManager({
+  canManage,
+  onBack,
+}: {
+  canManage: boolean;
+  onBack: () => void;
+}) {
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null);
+  const today = new Date();
+  const todayInputValue = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0"),
+  ].join("-");
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchAnnouncements()
+      .then((items) => {
+        if (active) setAnnouncements(items);
+      })
+      .catch((error: unknown) => {
+        if (active) setErrorMessage(`Pengumuman gagal dimuat: ${getErrorMessage(error)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const announcement: NewAnnouncement = {
+      title: String(formData.get("title") ?? "").trim(),
+      category: String(formData.get("category") ?? ""),
+      body: String(formData.get("body") ?? "").trim(),
+      published_at: String(formData.get("published_at") ?? ""),
+      is_pinned: formData.get("is_pinned") === "on",
+      image_url: editingAnnouncement?.image_url ?? null,
+      image_path: editingAnnouncement?.image_path ?? null,
+      attachment_url: editingAnnouncement?.attachment_url ?? null,
+      attachment_path: editingAnnouncement?.attachment_path ?? null,
+      attachment_name: editingAnnouncement?.attachment_name ?? null,
+    };
+    const imageValue = formData.get("image");
+    const imageFile = imageValue instanceof File && imageValue.size > 0 ? imageValue : null;
+    const attachmentValue = formData.get("attachment");
+    const attachmentFile = attachmentValue instanceof File && attachmentValue.size > 0 ? attachmentValue : null;
+    const removeCurrentImage = formData.get("remove_image") === "on";
+    const removeCurrentAttachment = formData.get("remove_attachment") === "on";
+
+    if (!announcement.title || !announcement.body) {
+      setErrorMessage("Judul dan isi pengumuman wajib diisi.");
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    let uploadedImage: { path: string; url: string } | null = null;
+    let uploadedAttachment: { path: string; url: string } | null = null;
+    let announcementSaved = false;
+    try {
+      if (imageFile) {
+        uploadedImage = await uploadAnnouncementImage(imageFile);
+        announcement.image_path = uploadedImage.path;
+        announcement.image_url = uploadedImage.url;
+      } else if (removeCurrentImage) {
+        announcement.image_path = null;
+        announcement.image_url = null;
+      }
+      if (attachmentFile) {
+        uploadedAttachment = await uploadAnnouncementFile(attachmentFile);
+        announcement.attachment_path = uploadedAttachment.path;
+        announcement.attachment_url = uploadedAttachment.url;
+        announcement.attachment_name = attachmentFile.name;
+      } else if (removeCurrentAttachment) {
+        announcement.attachment_path = null;
+        announcement.attachment_url = null;
+        announcement.attachment_name = null;
+      }
+
+      if (editingAnnouncement) {
+        await updateAnnouncement(editingAnnouncement.id, announcement);
+      } else {
+        await createAnnouncement(announcement);
+      }
+      announcementSaved = true;
+
+      const oldImagePath = editingAnnouncement?.image_path;
+      const cleanupWarnings: string[] = [];
+      if (oldImagePath && oldImagePath !== announcement.image_path) {
+        try {
+          await deleteAnnouncementImage(oldImagePath);
+        } catch (error: unknown) {
+          cleanupWarnings.push(`gambar lama: ${getErrorMessage(error)}`);
+        }
+      }
+      const oldAttachmentPath = editingAnnouncement?.attachment_path;
+      if (oldAttachmentPath && oldAttachmentPath !== announcement.attachment_path) {
+        try {
+          await deleteAnnouncementFile(oldAttachmentPath);
+        } catch (error: unknown) {
+          cleanupWarnings.push(`lampiran lama: ${getErrorMessage(error)}`);
+        }
+      }
+      if (cleanupWarnings.length > 0) {
+        setErrorMessage(`Pengumuman tersimpan, tetapi ${cleanupWarnings.join(" dan ")} gagal dihapus.`);
+      }
+
+      form.reset();
+      setEditingAnnouncement(null);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage(editingAnnouncement ? "Pengumuman berhasil diperbarui." : "Pengumuman berhasil diterbitkan.");
+    } catch (error: unknown) {
+      let message = `Pengumuman gagal disimpan: ${getErrorMessage(error)}`;
+      if (uploadedImage && !announcementSaved) {
+        try {
+          await deleteAnnouncementImage(uploadedImage.path);
+        } catch (cleanupError: unknown) {
+          message += ` Gambar yang terunggah gagal dibersihkan: ${getErrorMessage(cleanupError)}`;
+        }
+      }
+      if (uploadedAttachment && !announcementSaved) {
+        try {
+          await deleteAnnouncementFile(uploadedAttachment.path);
+        } catch (cleanupError: unknown) {
+          message += ` Lampiran yang terunggah gagal dibersihkan: ${getErrorMessage(cleanupError)}`;
+        }
+      }
+      setErrorMessage(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      await deleteAnnouncement(deleteTarget.id);
+      const deleted = deleteTarget;
+      if (editingAnnouncement?.id === deleteTarget.id) setEditingAnnouncement(null);
+      setDeleteTarget(null);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage("Pengumuman berhasil dihapus.");
+      const cleanupWarnings: string[] = [];
+      if (deleted.image_path) {
+        try {
+          await deleteAnnouncementImage(deleted.image_path);
+        } catch (error: unknown) {
+          cleanupWarnings.push(`gambar: ${getErrorMessage(error)}`);
+        }
+      }
+      if (deleted.attachment_path) {
+        try {
+          await deleteAnnouncementFile(deleted.attachment_path);
+        } catch (error: unknown) {
+          cleanupWarnings.push(`lampiran: ${getErrorMessage(error)}`);
+        }
+      }
+      if (cleanupWarnings.length > 0) {
+        setErrorMessage(`Pengumuman terhapus, tetapi ${cleanupWarnings.join(" dan ")} gagal dibersihkan.`);
+      }
+    } catch (error: unknown) {
+      setErrorMessage(`Pengumuman gagal dihapus: ${getErrorMessage(error)}`);
+      setDeleteTarget(null);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="announcement-manager">
+      <div className="module-breadcrumb"><button onClick={onBack}>Beranda</button><ChevronRight size={14} /><strong>Pengumuman</strong></div>
+      <section className="module-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">INFORMASI RESMI</span>
+          <h1>Pengumuman</h1>
+          <p>Informasi dan agenda terbaru untuk warga Kabupaten Tuban.</p>
+        </div>
+        <div className="module-art"><span><Megaphone size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      {canManage ? (
+        <section className="announcement-editor">
+          <div className="announcement-editor-heading">
+            <span className="module-info-icon"><Megaphone size={17} /></span>
+            <div><h2>Tulis pengumuman</h2><p>Pengumuman ini akan ditampilkan kepada warga Kabupaten Tuban.</p></div>
+          </div>
+          <form className="announcement-form" key={editingAnnouncement?.id ?? "new"} onSubmit={handleSubmit}>
+            <label className="announcement-field">
+              <span>Judul</span>
+              <input name="title" type="text" maxLength={150} defaultValue={editingAnnouncement?.title ?? ""} placeholder="Contoh: Jadwal pelayanan kantor desa" required />
+            </label>
+            <div className="announcement-fields-row">
+              <label className="announcement-field">
+                <span>Kategori</span>
+                <select name="category" defaultValue={editingAnnouncement?.category ?? "Informasi"}>
+                  <option>Informasi</option>
+                  <option>Kegiatan</option>
+                  <option>Pelayanan</option>
+                  <option>Keamanan</option>
+                </select>
+              </label>
+              <label className="announcement-field">
+                <span>Tanggal terbit</span>
+                <input name="published_at" type="date" defaultValue={editingAnnouncement?.published_at ?? todayInputValue} required />
+              </label>
+            </div>
+            <label className="announcement-field">
+              <span>Isi pengumuman</span>
+              <textarea name="body" rows={4} defaultValue={editingAnnouncement?.body ?? ""} placeholder="Tuliskan informasi yang perlu diketahui warga..." required />
+            </label>
+            <label className="announcement-field">
+              <span>Gambar (opsional)</span>
+              <input name="image" type="file" accept="image/jpeg,image/png,image/webp" />
+              <small className="announcement-hint">JPG, PNG, atau WebP · maksimal 5 MB</small>
+            </label>
+            {editingAnnouncement?.image_url && (
+              <div className="announcement-image-preview">
+                <img src={editingAnnouncement.image_url} alt="Gambar pengumuman saat ini" />
+                <span>Gambar saat ini</span>
+              </div>
+            )}
+            {editingAnnouncement?.image_url && (
+              <label className="announcement-pin">
+                <input name="remove_image" type="checkbox" />
+                <span>Hapus gambar saat ini</span>
+              </label>
+            )}
+            <label className="announcement-field">
+              <span>Lampiran dokumen PDF (opsional)</span>
+              <input name="attachment" type="file" accept=".pdf,application/pdf" />
+              <small className="announcement-hint">PDF · maksimal 5 MB</small>
+            </label>
+            {editingAnnouncement?.attachment_url && (
+              <div className="announcement-current-attachment">
+                <a className="announcement-attachment" href={editingAnnouncement.attachment_url} target="_blank" rel="noopener noreferrer">
+                  <FileText size={14} />{editingAnnouncement.attachment_name || "Buka lampiran PDF"}
+                </a>
+                <span>Lampiran saat ini</span>
+              </div>
+            )}
+            {editingAnnouncement?.attachment_url && (
+              <label className="announcement-pin">
+                <input name="remove_attachment" type="checkbox" />
+                <span>Hapus lampiran saat ini</span>
+              </label>
+            )}
+            <label className="announcement-pin">
+              <input name="is_pinned" type="checkbox" defaultChecked={editingAnnouncement?.is_pinned ?? false} />
+              <span>Tandai sebagai pengumuman penting</span>
+            </label>
+            {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+            {successMessage && <div className="announcement-success" role="status">{successMessage}</div>}
+            <div className="announcement-form-actions">
+              {editingAnnouncement && (
+                <button
+                  className="announcement-cancel-edit"
+                  type="button"
+                  onClick={() => {
+                    setEditingAnnouncement(null);
+                    setErrorMessage("");
+                    setSuccessMessage("");
+                  }}
+                >
+                  Batal mengubah
+                </button>
+              )}
+              <button className="announcement-submit" type="submit" disabled={saving}>
+                {saving ? "Menyimpan..." : editingAnnouncement ? "Simpan perubahan" : "Terbitkan pengumuman"}
+                {!saving && <ArrowRight size={16} />}
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : (
+        <div className="announcement-readonly"><ShieldCheck size={17} /><span>Masuk dengan akun admin untuk mengisi pengumuman.</span></div>
+      )}
+
+      <section className="section-block announcement-history">
+        <SectionHeading eyebrow="INFORMASI TERBARU" title="Daftar pengumuman" />
+        {loading && <div className="loading-line">Memuat pengumuman...</div>}
+        <div className="announcement-list">
+          {announcements.map((item, index) => (
+            <article className="announcement-item" key={item.id}>
+              <div className={`announcement-date ${index === 0 ? "date-highlight" : ""}`}>
+                <strong>{new Date(`${item.published_at}T00:00:00`).getDate()}</strong>
+                <span>{new Intl.DateTimeFormat("id-ID", { month: "short" }).format(new Date(`${item.published_at}T00:00:00`))}</span>
+              </div>
+              {item.image_url && <img className="announcement-image" src={item.image_url} alt="" loading="lazy" />}
+              <div className="announcement-copy">
+                <div className="announcement-meta"><span className="category-dot" />{item.category}{item.is_pinned && <span className="pinned-tag">PENTING</span>}</div>
+                <h3>{item.title}</h3>
+                <p>{item.body}</p>
+                {item.attachment_url && <a className="announcement-attachment" href={item.attachment_url} target="_blank" rel="noopener noreferrer"><FileText size={13} />{item.attachment_name || "Buka lampiran PDF"}</a>}
+              </div>
+              {canManage && (
+                <div className="announcement-item-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingAnnouncement(item);
+                      setErrorMessage("");
+                      setSuccessMessage("");
+                    }}
+                  >
+                    Ubah
+                  </button>
+                  <button type="button" className="danger" onClick={() => setDeleteTarget(item)}>
+                    Hapus
+                  </button>
+                </div>
+              )}
+            </article>
+          ))}
+          {!loading && announcements.length === 0 && <EmptyState label="Belum ada pengumuman." />}
+        </div>
+      </section>
+
+      {deleteTarget && (
+        <div className="announcement-confirm" role="alertdialog" aria-labelledby="delete-announcement-title">
+          <div>
+            <h2 id="delete-announcement-title">Hapus pengumuman?</h2>
+            <p>“{deleteTarget.title}” akan dihapus dan tidak dapat dipulihkan.</p>
+          </div>
+          <div className="announcement-confirm-actions">
+            <button type="button" onClick={() => setDeleteTarget(null)} disabled={saving}>Batal</button>
+            <button type="button" className="danger" onClick={handleDelete} disabled={saving}>
+              {saving ? "Menghapus..." : "Hapus"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ModuleView({ module, onBack }: { module: string; onBack: () => void }) {
+  const active = navigation.find((item) => item.label === module);
+  const Icon = active?.icon ?? FileText;
+  const today = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "long", year: "numeric" }).format(new Date());
+  return (
+    <div className="module-page">
+      <div className="module-breadcrumb"><span>Beranda</span><ChevronRight size={14} /><strong>{module}</strong></div>
+      <section className="module-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">RUANG LAYANAN DESA</span>
+          <h1>{module}</h1>
+          <p>{moduleDescriptions[module] ?? "Layanan dan informasi Kabupaten Tuban."}</p>
+          <div className="module-date"><CalendarDays size={15} /> Diperbarui {today}</div>
+        </div>
+        <div className="module-art"><span><Icon size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+      <div className="module-info-grid">
+        <div className="module-info-card"><span className="module-info-icon"><Check size={17} /></span><div><strong>Informasi terpusat</strong><p>Semua informasi {module.toLowerCase()} tersedia dalam satu tempat.</p></div></div>
+        <div className="module-info-card"><span className="module-info-icon module-info-green"><ShieldCheck size={17} /></span><div><strong>Data terpercaya</strong><p>Informasi resmi dari Pemerintah Kabupaten Tuban.</p></div></div>
+        <div className="module-info-card"><span className="module-info-icon module-info-amber"><UsersRound size={17} /></span><div><strong>Melayani warga</strong><p>Hubungi kantor desa untuk informasi lebih lanjut.</p></div></div>
+      </div>
+      <div className="module-empty-panel">
+        <div className="module-empty-icon"><Icon size={23} /></div>
+        <h2>Ruang {module} sedang disiapkan</h2>
+        <p>Konten layanan ini akan segera tersedia. Untuk bantuan, silakan hubungi admin Kabupaten Tuban.</p>
+        <button onClick={onBack}>Kembali ke beranda <ArrowRight size={15} /></button>
+      </div>
+    </div>
+  );
+}
+
+export default App;

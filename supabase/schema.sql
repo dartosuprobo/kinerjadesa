@@ -1,0 +1,391 @@
+create extension if not exists pgcrypto;
+
+create table if not exists public.user_roles (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  role text not null default 'user' check (role in ('user', 'admin', 'superadmin')),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.subdistricts (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique,
+  name text not null,
+  regency text not null default 'Tuban',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.villages (
+  id uuid primary key default gen_random_uuid(),
+  code text unique,
+  subdistrict_id uuid references public.subdistricts(id) on delete set null,
+  name text not null,
+  subdistrict_name text not null,
+  regency text not null default 'Tuban',
+  created_at timestamptz not null default now(),
+  unique (regency, subdistrict_name, name)
+);
+
+alter table public.villages
+  add column if not exists code text;
+alter table public.villages
+  add column if not exists subdistrict_id uuid references public.subdistricts(id) on delete set null;
+
+create table if not exists public.announcements (
+  id uuid primary key default gen_random_uuid(),
+  village_id uuid references public.villages(id) on delete set null,
+  title text not null,
+  body text not null,
+  category text not null default 'Informasi',
+  published_at date not null default current_date,
+  is_pinned boolean not null default false,
+  image_url text,
+  image_path text,
+  attachment_url text,
+  attachment_path text,
+  attachment_name text,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.village_news (
+  id uuid primary key default gen_random_uuid(),
+  village_id uuid references public.villages(id) on delete set null,
+  title text not null,
+  excerpt text not null,
+  category text not null default 'Kegiatan',
+  published_at date not null default current_date,
+  read_time integer not null default 3 check (read_time > 0),
+  image_url text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.umkm_products (
+  id uuid primary key default gen_random_uuid(),
+  village_id uuid references public.villages(id) on delete set null,
+  name text not null,
+  category text not null,
+  price bigint not null check (price >= 0),
+  seller_name text not null,
+  image_url text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.poskamling_shifts (
+  id uuid primary key default gen_random_uuid(),
+  village_id uuid references public.villages(id) on delete set null,
+  date date not null,
+  shift_time text not null,
+  neighborhood text not null,
+  members text[] not null default '{}',
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.attendance_records (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  work_date date not null,
+  check_in timestamptz not null,
+  check_out timestamptz,
+  created_at timestamptz not null default now(),
+  unique (user_id, work_date),
+  check (check_out is null or check_out >= check_in)
+);
+
+alter table public.announcements
+  add column if not exists village_id uuid references public.villages(id) on delete set null;
+alter table public.announcements
+  add column if not exists image_url text;
+alter table public.announcements
+  add column if not exists image_path text;
+alter table public.announcements
+  add column if not exists attachment_url text;
+alter table public.announcements
+  add column if not exists attachment_path text;
+alter table public.announcements
+  add column if not exists attachment_name text;
+alter table public.village_news
+  add column if not exists village_id uuid references public.villages(id) on delete set null;
+alter table public.umkm_products
+  add column if not exists village_id uuid references public.villages(id) on delete set null;
+alter table public.poskamling_shifts
+  add column if not exists village_id uuid references public.villages(id) on delete set null;
+
+create index if not exists villages_regency_name_idx
+  on public.villages (regency, name);
+create unique index if not exists villages_code_key
+  on public.villages (code);
+create index if not exists announcements_village_published_at_idx
+  on public.announcements (village_id, published_at desc);
+create index if not exists village_news_village_published_at_idx
+  on public.village_news (village_id, published_at desc);
+create index if not exists umkm_products_village_created_at_idx
+  on public.umkm_products (village_id, created_at desc);
+create index if not exists poskamling_shifts_village_date_idx
+  on public.poskamling_shifts (village_id, date, shift_time);
+
+alter table public.subdistricts enable row level security;
+alter table public.villages enable row level security;
+alter table public.announcements enable row level security;
+alter table public.village_news enable row level security;
+alter table public.umkm_products enable row level security;
+alter table public.poskamling_shifts enable row level security;
+alter table public.user_roles enable row level security;
+alter table public.attendance_records enable row level security;
+
+drop policy if exists "Public can read Tuban subdistricts" on public.subdistricts;
+drop policy if exists "Public can read Tuban villages" on public.villages;
+drop policy if exists "Public can read announcements" on public.announcements;
+drop policy if exists "Public can read village news" on public.village_news;
+drop policy if exists "Public can read UMKM products" on public.umkm_products;
+drop policy if exists "Public can read poskamling shifts" on public.poskamling_shifts;
+drop policy if exists "Users can read their own role" on public.user_roles;
+drop policy if exists "Admins can create announcements" on public.announcements;
+drop policy if exists "Admins can update announcements" on public.announcements;
+drop policy if exists "Admins can delete announcements" on public.announcements;
+drop policy if exists "Users can read their own attendance" on public.attendance_records;
+
+create policy "Public can read Tuban subdistricts"
+  on public.subdistricts for select to anon, authenticated using (regency = 'Tuban');
+create policy "Public can read Tuban villages"
+  on public.villages for select to anon, authenticated using (regency = 'Tuban');
+create policy "Public can read announcements"
+  on public.announcements for select to anon, authenticated using (true);
+create policy "Public can read village news"
+  on public.village_news for select to anon, authenticated using (true);
+create policy "Public can read UMKM products"
+  on public.umkm_products for select to anon, authenticated using (true);
+create policy "Public can read poskamling shifts"
+  on public.poskamling_shifts for select to anon, authenticated using (true);
+create policy "Users can read their own role"
+  on public.user_roles for select to authenticated
+  using (user_id = (select auth.uid()));
+create policy "Users can read their own attendance"
+  on public.attendance_records for select to authenticated
+  using (user_id = (select auth.uid()));
+
+create or replace function public.assign_initial_user_role()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  insert into public.user_roles as existing_role (user_id, role)
+  values (
+    new.id,
+    case
+      when lower(coalesce(new.email, '')) = 'dartosuprobo@gmail.com'
+        and new.email_confirmed_at is not null then 'superadmin'
+      else 'user'
+    end
+  )
+  on conflict (user_id) do update
+  set role = case
+    when lower(coalesce(new.email, '')) = 'dartosuprobo@gmail.com'
+      and new.email_confirmed_at is not null then 'superadmin'
+    else existing_role.role
+  end;
+  return new;
+end;
+$$;
+
+revoke all on function public.assign_initial_user_role() from public, anon, authenticated;
+
+drop trigger if exists assign_initial_user_role on auth.users;
+create trigger assign_initial_user_role
+  after insert or update of email, email_confirmed_at on auth.users
+  for each row execute function public.assign_initial_user_role();
+
+insert into public.user_roles (user_id, role)
+select id, 'superadmin'
+from auth.users
+where lower(email) = 'dartosuprobo@gmail.com'
+  and email_confirmed_at is not null
+on conflict (user_id) do update set role = 'superadmin';
+
+create or replace function public.is_announcement_editor()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.user_roles as user_role
+    where user_role.user_id = (select auth.uid())
+      and user_role.role in ('admin', 'superadmin')
+  );
+$$;
+
+revoke all on function public.is_announcement_editor() from public, anon, authenticated;
+grant execute on function public.is_announcement_editor() to authenticated;
+
+create policy "Admins can create announcements"
+  on public.announcements for insert to authenticated
+  with check ((select public.is_announcement_editor()));
+create policy "Admins can update announcements"
+  on public.announcements for update to authenticated
+  using ((select public.is_announcement_editor()))
+  with check ((select public.is_announcement_editor()));
+create policy "Admins can delete announcements"
+  on public.announcements for delete to authenticated
+  using ((select public.is_announcement_editor()));
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'announcement-images',
+  'announcement-images',
+  true,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set name = excluded.name,
+    public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Public can read announcement images" on storage.objects;
+drop policy if exists "Admins can upload announcement images" on storage.objects;
+drop policy if exists "Admins can update announcement images" on storage.objects;
+drop policy if exists "Admins can delete announcement images" on storage.objects;
+
+create policy "Public can read announcement images"
+  on storage.objects for select to anon, authenticated
+  using (bucket_id = 'announcement-images');
+create policy "Admins can upload announcement images"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'announcement-images'
+    and (select public.is_announcement_editor())
+  );
+create policy "Admins can update announcement images"
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'announcement-images'
+    and (select public.is_announcement_editor())
+  )
+  with check (
+    bucket_id = 'announcement-images'
+    and (select public.is_announcement_editor())
+  );
+create policy "Admins can delete announcement images"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'announcement-images'
+    and (select public.is_announcement_editor())
+  );
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'announcement-files',
+  'announcement-files',
+  true,
+  5242880,
+  array['application/pdf']
+)
+on conflict (id) do update
+set name = excluded.name,
+    public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Public can read announcement files" on storage.objects;
+drop policy if exists "Admins can upload announcement files" on storage.objects;
+drop policy if exists "Admins can update announcement files" on storage.objects;
+drop policy if exists "Admins can delete announcement files" on storage.objects;
+
+create policy "Public can read announcement files"
+  on storage.objects for select to anon, authenticated
+  using (bucket_id = 'announcement-files');
+create policy "Admins can upload announcement files"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'announcement-files'
+    and (select public.is_announcement_editor())
+  );
+create policy "Admins can update announcement files"
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'announcement-files'
+    and (select public.is_announcement_editor())
+  )
+  with check (
+    bucket_id = 'announcement-files'
+    and (select public.is_announcement_editor())
+  );
+create policy "Admins can delete announcement files"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'announcement-files'
+    and (select public.is_announcement_editor())
+  );
+
+create or replace function public.record_attendance(p_action text)
+returns public.attendance_records
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_work_date date := pg_catalog.timezone('Asia/Jakarta', pg_catalog.now())::date;
+  v_record public.attendance_records;
+begin
+  if v_user_id is null then
+    raise exception using errcode = '42501', message = 'Silakan masuk terlebih dahulu.';
+  end if;
+  if coalesce(auth.jwt() ->> 'aal', '') <> 'aal2' then
+    raise exception using errcode = '42501', message = 'Verifikasi passkey diperlukan sebelum mencatat absensi.';
+  end if;
+  if p_action is null or p_action not in ('check_in', 'check_out') then
+    raise exception using errcode = '22023', message = 'Jenis absensi tidak valid.';
+  end if;
+
+  if p_action = 'check_in' then
+    select * into v_record
+    from public.attendance_records
+    where user_id = v_user_id and work_date = v_work_date
+    for update;
+    if found then
+      raise exception using errcode = 'P0001', message = 'Check-in hari ini sudah tercatat.';
+    end if;
+
+    insert into public.attendance_records (user_id, work_date, check_in)
+    values (v_user_id, v_work_date, pg_catalog.now())
+    returning * into v_record;
+  else
+    update public.attendance_records
+    set check_out = pg_catalog.now()
+    where user_id = v_user_id
+      and work_date = v_work_date
+      and check_out is null
+    returning * into v_record;
+    if not found then
+      raise exception using errcode = 'P0001', message = 'Tidak ada check-in aktif yang dapat diselesaikan.';
+    end if;
+  end if;
+
+  return v_record;
+end;
+$$;
+
+revoke all on function public.record_attendance(text) from public, anon, authenticated;
+grant execute on function public.record_attendance(text) to authenticated;
+
+grant usage on schema public to anon, authenticated;
+grant select on table public.subdistricts to anon, authenticated;
+grant select on table public.villages to anon, authenticated;
+revoke all on table public.user_roles from anon, authenticated;
+grant select on table public.user_roles to authenticated;
+grant select on table
+  public.announcements,
+  public.village_news,
+  public.umkm_products,
+  public.poskamling_shifts
+to anon, authenticated;
+grant select on table public.attendance_records to authenticated;
+revoke insert, update, delete on table public.attendance_records from anon, authenticated;
+grant insert, update, delete on table public.announcements to authenticated;
+
+notify pgrst, 'reload schema';

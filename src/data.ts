@@ -1,0 +1,401 @@
+import { createClient } from "@supabase/supabase-js";
+
+export type Announcement = {
+  id: string;
+  title: string;
+  body: string;
+  category: string;
+  published_at: string;
+  is_pinned: boolean;
+  image_url: string | null;
+  image_path: string | null;
+  attachment_url: string | null;
+  attachment_path: string | null;
+  attachment_name: string | null;
+};
+
+export type UserRole = "user" | "admin" | "superadmin";
+
+export type NewAnnouncement = Pick<
+  Announcement,
+  | "title"
+  | "body"
+  | "category"
+  | "published_at"
+  | "is_pinned"
+  | "image_url"
+  | "image_path"
+  | "attachment_url"
+  | "attachment_path"
+  | "attachment_name"
+>;
+
+export type VillageNews = {
+  id: string;
+  title: string;
+  excerpt: string;
+  category: string;
+  published_at: string;
+  read_time: number;
+  image_url: string;
+};
+
+export type UmkmProduct = {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  seller_name: string;
+  image_url: string;
+};
+
+export type PoskamlingShift = {
+  id: string;
+  date: string;
+  shift_time: string;
+  neighborhood: string;
+  members: string[];
+};
+
+export type Village = {
+  id: string;
+  code: string;
+  name: string;
+  subdistrict_id: string;
+  subdistrict_name: string;
+  regency: string;
+};
+
+export type Subdistrict = {
+  id: string;
+  code: string;
+  name: string;
+  regency: string;
+};
+
+export type DashboardData = {
+  subdistricts: Subdistrict[];
+  villages: Village[];
+  announcements: Announcement[];
+  news: VillageNews[];
+  products: UmkmProduct[];
+  shifts: PoskamlingShift[];
+};
+
+export type AttendanceRecord = {
+  id: string;
+  work_date: string;
+  check_in: string;
+  check_out: string | null;
+};
+
+export type AttendanceAction = "check_in" | "check_out";
+
+function getLocalDateString(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabasePublishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const hasValidSupabaseConfig =
+  supabaseUrl !== undefined &&
+  supabasePublishableKey !== undefined &&
+  supabaseUrl.trim().length > 0 &&
+  supabasePublishableKey.trim().length > 0 &&
+  !supabaseUrl.includes("your-project") &&
+  !supabasePublishableKey.includes("your-supabase-publishable-key");
+
+export const supabase =
+  hasValidSupabaseConfig
+    ? createClient(supabaseUrl, supabasePublishableKey)
+    : null;
+
+const announcementFields = "id,title,body,category,published_at,is_pinned,image_url,image_path,attachment_url,attachment_path,attachment_name";
+const announcementImageBucket = "announcement-images";
+const announcementFileBucket = "announcement-files";
+const announcementImageTypes: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+
+function createStorageObjectId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function fetchUserRole(userId: string): Promise<UserRole> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw error;
+
+  if (data?.role === "admin" || data?.role === "superadmin") return data.role;
+  return "user";
+}
+
+export async function fetchAnnouncements(): Promise<Announcement[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("announcements")
+    .select(announcementFields)
+    .order("published_at", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export function getAnnouncementImageDownloadUrl(path: string): string {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  const { data } = supabase.storage
+    .from(announcementImageBucket)
+    .getPublicUrl(path, { download: true });
+  return data.publicUrl;
+}
+
+export function getAnnouncementFileDownloadUrl(path: string): string {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  const { data } = supabase.storage
+    .from(announcementFileBucket)
+    .getPublicUrl(path, { download: true });
+  return data.publicUrl;
+}
+
+export async function createAnnouncement(
+  announcement: NewAnnouncement,
+): Promise<Announcement> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("announcements")
+    .insert({ ...announcement, village_id: null })
+    .select(announcementFields)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function uploadAnnouncementImage(file: File): Promise<{ path: string; url: string }> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const extension = announcementImageTypes[file.type];
+  if (!extension) {
+    throw new Error("Format gambar harus JPG, PNG, atau WebP.");
+  }
+  if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+    throw new Error("Ukuran gambar harus lebih dari 0 dan maksimal 5 MB.");
+  }
+
+  const path = `announcements/${createStorageObjectId()}.${extension}`;
+  const { error } = await supabase.storage
+    .from(announcementImageBucket)
+    .upload(path, file, {
+      cacheControl: "3600",
+      contentType: file.type,
+      upsert: false,
+    });
+  if (error) throw error;
+
+  const { data } = supabase.storage.from(announcementImageBucket).getPublicUrl(path);
+  return { path, url: data.publicUrl };
+}
+
+export async function uploadAnnouncementFile(file: File): Promise<{ path: string; url: string }> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  if (file.type !== "application/pdf") {
+    throw new Error("Lampiran harus berupa file PDF.");
+  }
+  if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+    throw new Error("Ukuran file PDF harus lebih dari 0 dan maksimal 5 MB.");
+  }
+
+  const path = `announcements/${createStorageObjectId()}.pdf`;
+  const { error } = await supabase.storage
+    .from(announcementFileBucket)
+    .upload(path, file, {
+      cacheControl: "3600",
+      contentType: "application/pdf",
+      upsert: false,
+    });
+  if (error) throw error;
+
+  const { data } = supabase.storage.from(announcementFileBucket).getPublicUrl(path);
+  return { path, url: data.publicUrl };
+}
+
+export async function deleteAnnouncementImage(path: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  if (!path.startsWith("announcements/")) {
+    throw new Error("Lokasi gambar pengumuman tidak valid.");
+  }
+
+  const { error } = await supabase.storage.from(announcementImageBucket).remove([path]);
+  if (error) throw error;
+}
+
+export async function deleteAnnouncementFile(path: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  if (!path.startsWith("announcements/")) {
+    throw new Error("Lokasi lampiran pengumuman tidak valid.");
+  }
+
+  const { error } = await supabase.storage.from(announcementFileBucket).remove([path]);
+  if (error) throw error;
+}
+
+export async function updateAnnouncement(
+  id: string,
+  announcement: NewAnnouncement,
+): Promise<Announcement> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("announcements")
+    .update(announcement)
+    .eq("id", id)
+    .select(announcementFields)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteAnnouncement(id: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { error } = await supabase
+    .from("announcements")
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .single();
+  if (error) throw error;
+}
+
+export async function fetchDashboardData(): Promise<DashboardData> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const [subdistricts, villages] = await Promise.all([
+    supabase
+      .from("subdistricts")
+      .select("id,code,name,regency")
+      .eq("regency", "Tuban")
+      .order("name", { ascending: true }),
+    supabase
+      .from("villages")
+      .select("id,code,name,subdistrict_id,subdistrict_name,regency")
+      .eq("regency", "Tuban")
+      .order("name", { ascending: true }),
+  ]);
+  const registryError = [subdistricts, villages].find(
+    (result) => result.error,
+  )?.error;
+  if (registryError) throw registryError;
+
+  const villageIds = (villages.data ?? []).map((village) => village.id);
+
+  if (villageIds.length === 0) {
+    return {
+      subdistricts: subdistricts.data ?? [],
+      villages: villages.data ?? [],
+      announcements: [],
+      news: [],
+      products: [],
+      shifts: [],
+    };
+  }
+
+  const announcementsQuery = supabase
+    .from("announcements")
+    .select(announcementFields)
+    .or(`village_id.is.null,village_id.in.(${villageIds.join(",")})`);
+  const newsQuery = supabase
+    .from("village_news")
+    .select("id,title,excerpt,category,published_at,read_time,image_url")
+    .in("village_id", villageIds);
+  const productsQuery = supabase
+    .from("umkm_products")
+    .select("id,name,category,price,seller_name,image_url")
+    .in("village_id", villageIds);
+  const shiftsQuery = supabase
+    .from("poskamling_shifts")
+    .select("id,date,shift_time,neighborhood,members")
+    .in("village_id", villageIds);
+
+  const [announcements, news, products, shifts] = await Promise.all([
+    announcementsQuery.order("published_at", { ascending: false }).limit(3),
+    newsQuery.order("published_at", { ascending: false }).limit(3),
+    productsQuery.order("created_at", { ascending: false }).limit(3),
+    shiftsQuery
+      .eq("date", getLocalDateString())
+      .order("shift_time", { ascending: true })
+      .limit(3),
+  ]);
+
+  const queryError = [announcements, news, products, shifts].find(
+    (result) => result.error,
+  )?.error;
+  if (queryError) throw queryError;
+
+  return {
+    subdistricts: subdistricts.data ?? [],
+    villages: villages.data ?? [],
+    announcements: announcements.data ?? [],
+    news: news.data ?? [],
+    products: products.data ?? [],
+    shifts: shifts.data ?? [],
+  };
+}
+
+export async function fetchAttendanceRecords(): Promise<AttendanceRecord[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("attendance_records")
+    .select("id,work_date,check_in,check_out")
+    .order("work_date", { ascending: false })
+    .limit(14);
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function submitAttendanceAction(action: AttendanceAction): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { error } = await supabase.rpc("record_attendance", { p_action: action });
+  if (error) throw error;
+}
