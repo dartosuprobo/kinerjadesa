@@ -45,6 +45,8 @@ Fitur Absensi memerlukan akun yang sudah masuk, tetapi tidak lagi meminta passke
 
 Fitur Aparatur menyediakan direktori perangkat desa Kecamatan Senori dengan pencarian nama/jabatan, filter desa dan jabatan, serta paginasi. Data kurasi di `src/aparaturData.ts` hanya memuat nama, kecamatan, desa, jabatan, dan pendidikan; nomor identitas, rekening, jaminan sosial, dan kontak dari sumber tidak disalin. Untuk memperbarui direktori, perbarui data kurasi tersebut.
 
+Fitur BPD menyediakan direktori anggota BPD Kecamatan Senori dengan pencarian nama/jabatan, filter desa dan jabatan, serta paginasi. Data kurasi di `src/bpdData.ts` hanya memuat nama, desa, jabatan, pendidikan, masa bakti, dan status; nomor identitas, rekening, jaminan sosial, serta kontak dari sumber tidak disalin.
+
 ## Build produksi
 
 ```bash

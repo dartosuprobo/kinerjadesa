@@ -76,6 +76,7 @@ import {
   type VillageNews,
 } from "./data";
 import { aparaturRecords } from "./aparaturData";
+import { bpdRecords } from "./bpdData";
 
 const navigation = [
   { label: "Beranda", icon: Home },
@@ -415,6 +416,8 @@ function App() {
             />
           ) : activeModule === "Aparatur" ? (
             <AparaturDirectory />
+          ) : activeModule === "BPD" ? (
+            <BpdDirectory />
           ) : (
             <ModuleView module={activeModule} onBack={() => chooseModule("Beranda")} />
           )}
@@ -2360,6 +2363,167 @@ function AparaturDirectory() {
 
         <div className="aparatur-privacy-note">
           Direktori hanya menampilkan informasi profil dan jabatan. Data identitas, rekening, jaminan sosial, dan kontak tidak ditampilkan.
+        </div>
+        {filteredRecords.length > 0 && (
+          <div className="aparatur-pagination">
+            <span>Halaman {currentPage} dari {pageCount}</span>
+            <div>
+              <button
+                type="button"
+                aria-label="Halaman sebelumnya"
+                disabled={currentPage === 1}
+                onClick={() => setPage(currentPage - 1)}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                aria-label="Halaman berikutnya"
+                disabled={currentPage === pageCount}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function BpdDirectory() {
+  const [query, setQuery] = useState("");
+  const [selectedVillage, setSelectedVillage] = useState("");
+  const [selectedPosition, setSelectedPosition] = useState("");
+  const [page, setPage] = useState(1);
+  const pageSize = 12;
+  const villages = Array.from(new Set(bpdRecords.map((record) => record.village)))
+    .sort((left, right) => left.localeCompare(right, "id"));
+  const positions = Array.from(new Set(bpdRecords.map((record) => record.position)))
+    .sort((left, right) => left.localeCompare(right, "id"));
+  const normalizedQuery = query.trim().toLocaleLowerCase("id-ID");
+  const filteredRecords = bpdRecords.filter((record) => {
+    const matchesQuery =
+      !normalizedQuery ||
+      [record.name, record.position, record.village]
+        .some((value) => value.toLocaleLowerCase("id-ID").includes(normalizedQuery));
+    return (
+      matchesQuery &&
+      (!selectedVillage || record.village === selectedVillage) &&
+      (!selectedPosition || record.position === selectedPosition)
+    );
+  });
+  const pageCount = Math.ceil(filteredRecords.length / pageSize);
+  const currentPage = Math.min(page, Math.max(pageCount, 1));
+  const visibleRecords = filteredRecords.slice(
+    (currentPage - 1) * pageSize,
+    currentPage * pageSize,
+  );
+
+  return (
+    <div className="module-page aparatur-page bpd-page">
+      <div className="module-breadcrumb"><span>Beranda</span><ChevronRight size={14} /><strong>BPD</strong></div>
+      <section className="module-welcome aparatur-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">DIREKTORI BADAN PERMUSYAWARATAN DESA</span>
+          <h1>Anggota BPD Kecamatan Senori</h1>
+          <p>Temukan anggota BPD berdasarkan nama, jabatan, atau desa.</p>
+          <div className="module-date"><Landmark size={15} /> Data anggota BPD dari {villages.length} desa</div>
+        </div>
+        <div className="module-art"><span><Landmark size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      <div className="aparatur-stats">
+        <article className="aparatur-stat-card">
+          <span className="aparatur-stat-icon"><UsersRound size={17} /></span>
+          <div><strong>{bpdRecords.length}</strong><span>Anggota BPD</span></div>
+        </article>
+        <article className="aparatur-stat-card">
+          <span className="aparatur-stat-icon aparatur-stat-green"><MapPin size={17} /></span>
+          <div><strong>{villages.length}</strong><span>Desa</span></div>
+        </article>
+        <article className="aparatur-stat-card">
+          <span className="aparatur-stat-icon aparatur-stat-amber"><BriefcaseBusiness size={17} /></span>
+          <div><strong>{positions.length}</strong><span>Jenis jabatan</span></div>
+        </article>
+      </div>
+
+      <section className="section-block aparatur-directory">
+        <div className="section-heading">
+          <div>
+            <span className="section-eyebrow">DATA ANGGOTA BPD</span>
+            <h2>Direktori BPD</h2>
+          </div>
+          <span className="aparatur-result-count">{filteredRecords.length} orang</span>
+        </div>
+
+        <div className="aparatur-controls">
+          <label className="aparatur-search">
+            <Search size={16} />
+            <input
+              type="search"
+              aria-label="Cari nama, jabatan, atau desa"
+              placeholder="Cari nama, jabatan, atau desa"
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setPage(1);
+              }}
+            />
+          </label>
+          <select
+            aria-label="Filter berdasarkan desa"
+            value={selectedVillage}
+            onChange={(event) => {
+              setSelectedVillage(event.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">Semua desa</option>
+            {villages.map((village) => <option key={village} value={village}>{village}</option>)}
+          </select>
+          <select
+            aria-label="Filter berdasarkan jabatan"
+            value={selectedPosition}
+            onChange={(event) => {
+              setSelectedPosition(event.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">Semua jabatan</option>
+            {positions.map((position) => <option key={position} value={position}>{position}</option>)}
+          </select>
+        </div>
+
+        {visibleRecords.length > 0 ? (
+          <div className="aparatur-list-grid">
+            {visibleRecords.map((record, index) => (
+              <article className="aparatur-card" key={`${record.village}-${record.name}-${index}`}>
+                <span className="aparatur-avatar" aria-hidden="true">
+                  {record.name.split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join("")}
+                </span>
+                <div className="aparatur-card-copy">
+                  <h3>{record.name}</h3>
+                  <span className="aparatur-position">{record.position}</span>
+                  <span className="aparatur-location"><MapPin size={13} /> Desa {record.village}</span>
+                  {record.education && (
+                    <span className="aparatur-education">Pendidikan: {record.education}</span>
+                  )}
+                  <div className="bpd-details">
+                    <span className="bpd-status">{record.status}</span>
+                    {record.period && <span className="bpd-period">Periode {record.period}</span>}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <EmptyState label="Anggota BPD tidak ditemukan. Coba ubah kata kunci atau filter." />
+        )}
+
+        <div className="aparatur-privacy-note">
+          Direktori hanya menampilkan nama, desa, jabatan, pendidikan, dan masa bakti. Nomor identitas, kontak, rekening, serta informasi jaminan sosial tidak ditampilkan.
         </div>
         {filteredRecords.length > 0 && (
           <div className="aparatur-pagination">
