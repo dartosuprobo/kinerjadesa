@@ -426,6 +426,15 @@ h1, h2, h3, p { margin-top: 0; }
 .attendance-location-link:hover { color: #245d3c; text-decoration: underline; }
 .attendance-location-link svg { flex: 0 0 auto; margin-top: 1px; }
 .attendance-location-missing { color: #98a39b; font-size: 8px; }
+.profile-welcome { background: linear-gradient(110deg, #2f5b48, #648472); }
+.profile-login-panel { display: flex; min-height: 230px; flex-direction: column; justify-content: center; align-items: center; margin-top: 14px; padding: 24px; border: 1px solid #e8eee9; border-radius: 12px; background: #fff; text-align: center; }
+.profile-login-panel h2 { margin: 10px 0 6px; color: #34463a; font: 700 16px var(--serif); }
+.profile-login-panel p { max-width: 390px; margin: 0 0 15px; color: #8c9990; font-size: 10px; line-height: 1.6; }
+.profile-account-card { display: flex; align-items: center; gap: 13px; margin-top: 14px; }
+.profile-avatar { width: 46px; height: 46px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 14px; color: #fff; background: linear-gradient(145deg, #4a9364, #236545); font-size: 12px; font-weight: 700; }
+.profile-account-card h2 { margin: 5px 0 4px; color: #34463a; font: 700 17px var(--serif); }
+.profile-account-card p { margin: 0; color: #87958c; font-size: 10px; overflow-wrap: anywhere; }
+.profile-password-panel { margin-top: 14px; }
 .mobile-bottom-nav { display: none; }
 
 @media (min-width: 1450px) {

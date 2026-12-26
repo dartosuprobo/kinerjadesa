@@ -45,6 +45,8 @@ Fitur Absensi memerlukan akun yang sudah masuk, tetapi tidak lagi meminta passke
 
 Absensi juga merekam koordinat dan akurasi lokasi saat check-in/check-out. Lokasi dibaca dari GPS browser dan disimpan oleh fungsi Supabase. Pengguna biasa hanya dapat melihat waktu absensi; koordinat lokasi hanya tersedia untuk admin/superadmin melalui fungsi server khusus. Jalankan ulang `supabase/schema.sql` setelah perubahan ini.
 
+Navigasi bawah pada tampilan mobile mengarahkan Layanan ke Absensi, Informasi ke Pengumuman, dan Profil ke akun pengguna. Halaman Profil menampilkan nama/email akun yang login serta menyediakan form ganti kata sandi.
+
 Fitur Aparatur menyediakan direktori perangkat desa Kecamatan Senori dengan pencarian nama/jabatan, filter desa dan jabatan, serta paginasi. Data kurasi di `src/aparaturData.ts` hanya memuat nama, kecamatan, desa, jabatan, dan pendidikan; nomor identitas, rekening, jaminan sosial, dan kontak dari sumber tidak disalin. Untuk memperbarui direktori, perbarui data kurasi tersebut.
 
 Fitur BPD menyediakan direktori anggota BPD Kecamatan Senori dengan pencarian nama/jabatan, filter desa dan jabatan, serta paginasi. Data kurasi di `src/bpdData.ts` hanya memuat nama, desa, jabatan, pendidikan, masa bakti, dan status; nomor identitas, rekening, jaminan sosial, serta kontak dari sumber tidak disalin.
@@ -56,6 +58,8 @@ Superadmin juga dapat menambahkan akun dengan peran **Aparatur** dan menautkanny
 Fitur Poskamling menyediakan jadwal piket ronda malam yang dapat dibaca publik. Admin dan superadmin dapat menambah, mengubah, dan menghapus jadwal berdasarkan tanggal, jam, wilayah, serta nama petugas. Jalankan ulang `supabase/schema.sql` agar hak tulis jadwal tersedia.
 
 Setiap jadwal Poskamling menyimpan Kecamatan, Desa, Dusun, RT/RW, koordinat latitude/longitude, serta nama petugas. Admin dapat memilih lokasi dengan klik pada peta Leaflet; lokasi tersimpan ditampilkan sebagai marker pada daftar jadwal.
+
+Peta Poskamling dibuka dengan posisi awal Kantor Kecamatan Senori, Kabupaten Tuban.
 
 ## Build produksi
 

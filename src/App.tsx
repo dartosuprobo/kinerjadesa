@@ -144,6 +144,14 @@ const emptyDashboardData: DashboardData = {
   shifts: [],
 };
 
+type AuthUser = {
+  id: string;
+  email?: string;
+  user_metadata?: {
+    full_name?: unknown;
+  };
+};
+
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("id-ID", {
     day: "numeric",
@@ -209,7 +217,7 @@ function App() {
   const [dataError, setDataError] = useState("");
   const [accessError, setAccessError] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [authUser, setAuthUser] = useState<{ id: string; email?: string } | null>(null);
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authRole, setAuthRole] = useState<UserRole>("user");
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
@@ -240,7 +248,15 @@ function App() {
     if (!supabase) return;
 
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAuthUser(session?.user ?? null);
+      setAuthUser(
+        session?.user
+          ? {
+              id: session.user.id,
+              email: session.user.email,
+              user_metadata: session.user.user_metadata,
+            }
+          : null,
+      );
     });
 
     return () => {
@@ -472,6 +488,14 @@ function App() {
                 setLoginOpen(true);
               }}
             />
+          ) : activeModule === "Profil" ? (
+            <ProfileView
+              user={authUser}
+              onLogin={() => {
+                setLoginMessage("");
+                setLoginOpen(true);
+              }}
+            />
           ) : (
             <ModuleView module={activeModule} onBack={() => chooseModule("Beranda")} />
           )}
@@ -488,27 +512,30 @@ function App() {
       <nav className="mobile-bottom-nav" aria-label="Navigasi bawah">
         {[
           { label: "Beranda", icon: Home },
-          { label: "Layanan", icon: ClipboardCheck },
-          { label: "Informasi", icon: BookOpen },
+          { label: "Absensi", icon: ClipboardCheck },
+          { label: "Penugasan", icon: BriefcaseBusiness },
+          { label: "Pengumuman", icon: BookOpen },
           { label: "Profil", icon: Users },
         ].map(({ label, icon: Icon }) => {
           const selected =
             (label === "Beranda" && activeModule === "Beranda") ||
-            (label === "Layanan" &&
-              ["Absensi", "Penugasan"].includes(activeModule)) ||
-            (label === "Informasi" &&
-              ["Pengumuman", "Berita"].includes(activeModule)) ||
-            (label === "Profil" &&
-              ["Aparatur", "BPD", "PKK", "APBDesa", "RT / RW", "Posyandu", "Poskamling", "UMKM"].includes(activeModule));
+            (label === "Absensi" &&
+              activeModule === "Absensi") ||
+            (label === "Penugasan" &&
+              activeModule === "Penugasan") ||
+            (label === "Pengumuman" &&
+              activeModule === "Pengumuman") ||
+            (label === "Profil" && activeModule === "Profil");
           return (
             <button
               className={`bottom-nav-item ${selected ? "active" : ""}`}
               key={label}
               onClick={() => {
                 if (label === "Beranda") chooseModule("Beranda");
-                else if (label === "Layanan") chooseModule("Absensi");
-                else if (label === "Informasi") chooseModule("Pengumuman");
-                else chooseModule("Aparatur");
+                else if (label === "Absensi") chooseModule("Absensi");
+                else if (label === "Penugasan") chooseModule("Penugasan");
+                else if (label === "Pengumuman") chooseModule("Pengumuman");
+                else chooseModule("Profil");
               }}
             >
               <Icon size={20} strokeWidth={selected ? 2.2 : 1.8} />
@@ -566,6 +593,149 @@ function getJakartaDateString() {
   const month = parts.find((part) => part.type === "month")?.value;
   const day = parts.find((part) => part.type === "day")?.value;
   return `${year}-${month}-${day}`;
+}
+
+function ProfileView({
+  user,
+  onLogin,
+}: {
+  user: AuthUser | null;
+  onLogin: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [messageIsError, setMessageIsError] = useState(false);
+
+  async function handlePasswordChange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) {
+      setMessage("Konfigurasi Supabase belum tersedia.");
+      setMessageIsError(true);
+      return;
+    }
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const password = String(formData.get("password") ?? "");
+    const passwordConfirmation = String(formData.get("password_confirmation") ?? "");
+
+    if (password.length < 8 || password.length > 72) {
+      setMessage("Kata sandi baru wajib 8 sampai 72 karakter.");
+      setMessageIsError(true);
+      return;
+    }
+    if (password !== passwordConfirmation) {
+      setMessage("Konfirmasi kata sandi baru tidak sama.");
+      setMessageIsError(true);
+      return;
+    }
+
+    setSaving(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      form.reset();
+      setMessage("Kata sandi berhasil diperbarui.");
+      setMessageIsError(false);
+    } catch (error: unknown) {
+      setMessage(`Kata sandi gagal diperbarui: ${getErrorMessage(error)}`);
+      setMessageIsError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const fullName =
+    typeof user?.user_metadata?.full_name === "string"
+      ? user.user_metadata.full_name.trim()
+      : "";
+  const displayName = fullName || user?.email || "Pengguna";
+
+  return (
+    <div className="module-page profile-page">
+      <div className="module-breadcrumb">
+        <span>Beranda</span><ChevronRight size={14} /><strong>Profil</strong>
+      </div>
+      <section className="module-welcome profile-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">AKUN PENGGUNA</span>
+          <h1>Profil Saya</h1>
+          <p>Kelola informasi akun dan kata sandi login Anda.</p>
+        </div>
+        <div className="module-art"><span><Users size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      {!user ? (
+        <section className="profile-login-panel">
+          <span className="attendance-icon"><ShieldCheck size={23} /></span>
+          <h2>Masuk untuk membuka profil</h2>
+          <p>Informasi akun dan ganti kata sandi hanya tersedia setelah login.</p>
+          <button className="attendance-primary-button" type="button" onClick={onLogin}>
+            Masuk <ArrowRight size={15} />
+          </button>
+        </section>
+      ) : (
+        <>
+          <section className="section-block profile-account-card">
+            <span className="profile-avatar" aria-hidden="true">
+              {displayName.split(/\s+/).slice(0, 2).map((part) => part.charAt(0)).join("")}
+            </span>
+            <div>
+              <span className="section-eyebrow">USERNAME LOGIN</span>
+              <h2>{displayName}</h2>
+              {user.email && <p>{user.email}</p>}
+            </div>
+          </section>
+
+          <section className="announcement-editor profile-password-panel">
+            <div className="announcement-editor-heading">
+              <span className="module-info-icon"><LockKeyhole size={17} /></span>
+              <div>
+                <h2>Ganti kata sandi</h2>
+                <p>Gunakan kata sandi baru minimal 8 karakter.</p>
+              </div>
+            </div>
+            <form className="announcement-form" onSubmit={handlePasswordChange}>
+              <label className="announcement-field">
+                <span>Kata sandi baru</span>
+                <input
+                  name="password"
+                  type="password"
+                  minLength={8}
+                  maxLength={72}
+                  autoComplete="new-password"
+                  placeholder="Minimal 8 karakter"
+                  required
+                />
+              </label>
+              <label className="announcement-field">
+                <span>Konfirmasi kata sandi baru</span>
+                <input
+                  name="password_confirmation"
+                  type="password"
+                  minLength={8}
+                  maxLength={72}
+                  autoComplete="new-password"
+                  placeholder="Ulangi kata sandi baru"
+                  required
+                />
+              </label>
+              {message && (
+                <div className={messageIsError ? "login-message" : "announcement-success"} role={messageIsError ? "alert" : "status"}>
+                  {message}
+                </div>
+              )}
+              <button className="announcement-submit" type="submit" disabled={saving}>
+                {saving ? "Memperbarui..." : "Ganti kata sandi"}
+                {!saving && <ArrowRight size={16} />}
+              </button>
+            </form>
+          </section>
+        </>
+      )}
+    </div>
+  );
 }
 
 function formatAttendanceDate(value: string) {
@@ -3285,7 +3455,7 @@ function BpdActivityReview() {
   );
 }
 
-const defaultPoskamlingPosition: [number, number] = [-6.9, 111.9];
+const defaultPoskamlingPosition: [number, number] = [-7.0147571, 111.7246206];
 
 function PoskamlingLocationMap({
   position,
