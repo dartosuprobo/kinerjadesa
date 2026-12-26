@@ -43,6 +43,8 @@ Superadmin dapat menambahkan pengguna baru langsung melalui menu **Pengguna** da
 
 Fitur Absensi memerlukan akun yang sudah masuk, tetapi tidak lagi meminta passkey atau verifikasi biometrik. Passkey yang sebelumnya didaftarkan tidak perlu dihapus; fitur Absensi tidak menggunakannya. Check-in/check-out dan waktu dicatat oleh fungsi Supabase, sementara setiap pengguna hanya dapat membaca riwayat miliknya sendiri. Jalankan ulang `supabase/schema.sql` agar fungsi pencatatan mengizinkan sesi login biasa.
 
+Absensi juga merekam koordinat dan akurasi lokasi saat check-in/check-out. Lokasi dibaca dari GPS browser dan disimpan oleh fungsi Supabase. Pengguna biasa hanya dapat melihat waktu absensi; koordinat lokasi hanya tersedia untuk admin/superadmin melalui fungsi server khusus. Jalankan ulang `supabase/schema.sql` setelah perubahan ini.
+
 Fitur Aparatur menyediakan direktori perangkat desa Kecamatan Senori dengan pencarian nama/jabatan, filter desa dan jabatan, serta paginasi. Data kurasi di `src/aparaturData.ts` hanya memuat nama, kecamatan, desa, jabatan, dan pendidikan; nomor identitas, rekening, jaminan sosial, dan kontak dari sumber tidak disalin. Untuk memperbarui direktori, perbarui data kurasi tersebut.
 
 Fitur BPD menyediakan direktori anggota BPD Kecamatan Senori dengan pencarian nama/jabatan, filter desa dan jabatan, serta paginasi. Data kurasi di `src/bpdData.ts` hanya memuat nama, desa, jabatan, pendidikan, masa bakti, dan status; nomor identitas, rekening, jaminan sosial, serta kontak dari sumber tidak disalin.

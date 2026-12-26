@@ -140,6 +140,55 @@ create table if not exists public.attendance_records (
   check (check_out is null or check_out >= check_in)
 );
 
+alter table public.attendance_records
+  add column if not exists check_in_latitude double precision;
+alter table public.attendance_records
+  add column if not exists check_in_longitude double precision;
+alter table public.attendance_records
+  add column if not exists check_in_accuracy double precision;
+alter table public.attendance_records
+  add column if not exists check_out_latitude double precision;
+alter table public.attendance_records
+  add column if not exists check_out_longitude double precision;
+alter table public.attendance_records
+  add column if not exists check_out_accuracy double precision;
+alter table public.attendance_records
+  drop constraint if exists attendance_records_check_in_coordinates_check;
+alter table public.attendance_records
+  add constraint attendance_records_check_in_coordinates_check
+  check (
+    (check_in_latitude is null and check_in_longitude is null)
+    or (check_in_latitude is not null and check_in_longitude is not null)
+  );
+alter table public.attendance_records
+  drop constraint if exists attendance_records_check_out_coordinates_check;
+alter table public.attendance_records
+  add constraint attendance_records_check_out_coordinates_check
+  check (
+    (check_out_latitude is null and check_out_longitude is null)
+    or (check_out_latitude is not null and check_out_longitude is not null)
+  );
+alter table public.attendance_records
+  drop constraint if exists attendance_records_check_in_latitude_check;
+alter table public.attendance_records
+  add constraint attendance_records_check_in_latitude_check
+  check (check_in_latitude is null or check_in_latitude between -90 and 90);
+alter table public.attendance_records
+  drop constraint if exists attendance_records_check_in_longitude_check;
+alter table public.attendance_records
+  add constraint attendance_records_check_in_longitude_check
+  check (check_in_longitude is null or check_in_longitude between -180 and 180);
+alter table public.attendance_records
+  drop constraint if exists attendance_records_check_out_latitude_check;
+alter table public.attendance_records
+  add constraint attendance_records_check_out_latitude_check
+  check (check_out_latitude is null or check_out_latitude between -90 and 90);
+alter table public.attendance_records
+  drop constraint if exists attendance_records_check_out_longitude_check;
+alter table public.attendance_records
+  add constraint attendance_records_check_out_longitude_check
+  check (check_out_longitude is null or check_out_longitude between -180 and 180);
+
 create table if not exists public.bpd_activities (
   id uuid primary key default gen_random_uuid(),
   submitted_by uuid not null references auth.users(id) on delete cascade,
@@ -720,8 +769,16 @@ create policy "Aparatur members can delete their own activity documents"
     )
   );
 
-create or replace function public.record_attendance(p_action text)
-returns public.attendance_records
+drop function if exists public.record_attendance(text);
+drop function if exists public.record_attendance(text, double precision, double precision, double precision);
+
+create or replace function public.record_attendance(
+  p_action text,
+  p_latitude double precision,
+  p_longitude double precision,
+  p_accuracy double precision default null
+)
+returns void
 language plpgsql
 security definer
 set search_path = ''
@@ -737,6 +794,12 @@ begin
   if p_action is null or p_action not in ('check_in', 'check_out') then
     raise exception using errcode = '22023', message = 'Jenis absensi tidak valid.';
   end if;
+  if p_latitude is null or p_longitude is null
+    or p_latitude not between -90 and 90
+    or p_longitude not between -180 and 180
+    or (p_accuracy is not null and p_accuracy < 0) then
+    raise exception using errcode = '22023', message = 'Koordinat lokasi tidak valid.';
+  end if;
 
   if p_action = 'check_in' then
     select * into v_record
@@ -747,12 +810,29 @@ begin
       raise exception using errcode = 'P0001', message = 'Check-in hari ini sudah tercatat.';
     end if;
 
-    insert into public.attendance_records (user_id, work_date, check_in)
-    values (v_user_id, v_work_date, pg_catalog.now())
+    insert into public.attendance_records (
+      user_id,
+      work_date,
+      check_in,
+      check_in_latitude,
+      check_in_longitude,
+      check_in_accuracy
+    )
+    values (
+      v_user_id,
+      v_work_date,
+      pg_catalog.now(),
+      p_latitude,
+      p_longitude,
+      p_accuracy
+    )
     returning * into v_record;
   else
     update public.attendance_records
-    set check_out = pg_catalog.now()
+    set check_out = pg_catalog.now(),
+      check_out_latitude = p_latitude,
+      check_out_longitude = p_longitude,
+      check_out_accuracy = p_accuracy
     where user_id = v_user_id
       and work_date = v_work_date
       and check_out is null
@@ -762,12 +842,30 @@ begin
     end if;
   end if;
 
-  return v_record;
+  return;
 end;
 $$;
 
-revoke all on function public.record_attendance(text) from public, anon, authenticated;
-grant execute on function public.record_attendance(text) to authenticated;
+revoke all on function public.record_attendance(text, double precision, double precision, double precision)
+  from public, anon, authenticated;
+grant execute on function public.record_attendance(text, double precision, double precision, double precision)
+  to authenticated;
+
+create or replace function public.get_admin_attendance_records()
+returns setof public.attendance_records
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select *
+  from public.attendance_records
+  where (select public.is_announcement_editor())
+  order by work_date desc, check_in desc;
+$$;
+
+revoke all on function public.get_admin_attendance_records() from public, anon, authenticated;
+grant execute on function public.get_admin_attendance_records() to authenticated;
 
 grant usage on schema public to anon, authenticated;
 grant select on table public.subdistricts to anon, authenticated;
@@ -780,8 +878,15 @@ grant select on table
   public.umkm_products,
   public.poskamling_shifts
 to anon, authenticated;
-grant select on table public.attendance_records to authenticated;
-revoke insert, update, delete on table public.attendance_records from anon, authenticated;
+revoke all on table public.attendance_records from anon, authenticated;
+grant select (
+  id,
+  user_id,
+  work_date,
+  check_in,
+  check_out,
+  created_at
+) on table public.attendance_records to authenticated;
 revoke all on table public.bpd_activities from anon, authenticated;
 grant select, insert on table public.bpd_activities to authenticated;
 revoke all on table public.aparatur_activities from anon, authenticated;
