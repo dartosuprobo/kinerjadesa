@@ -121,7 +121,7 @@ const moduleDescriptions: Record<string, string> = {
   Penugasan: "Lihat tugas aktif, tenggat, dan progres pekerjaan desa.",
   Pengumuman: "Informasi terbaru dan agenda penting untuk seluruh warga.",
   Berita: "Cerita, kabar, dan kegiatan terbaru dari wilayah Tuban.",
-  Pengguna: "Undang pengguna dan tetapkan peran akun.",
+  Pengguna: "Tambah pengguna dan tetapkan peran akun.",
   Aparatur: "Kenali perangkat desa dan temukan layanan yang dibutuhkan.",
   BPD: "Informasi lembaga dan kegiatan Badan Permusyawaratan Desa.",
   PKK: "Program pemberdayaan keluarga dan kegiatan PKK desa.",
@@ -1474,12 +1474,22 @@ function UserManagement({ onBack }: { onBack: () => void }) {
     const formData = new FormData(form);
     const email = String(formData.get("email") ?? "").trim();
     const fullName = String(formData.get("full_name") ?? "").trim();
+    const password = String(formData.get("password") ?? "");
+    const passwordConfirmation = String(formData.get("password_confirmation") ?? "");
     const roleValue = String(formData.get("role") ?? "user");
     if (!isUserRole(roleValue)) {
       setErrorMessage("Peran akun tidak valid.");
       return;
     }
     const role: UserRole = roleValue;
+    if (password.length < 8 || password.length > 72) {
+      setErrorMessage("Kata sandi wajib 8 sampai 72 karakter.");
+      return;
+    }
+    if (password !== passwordConfirmation) {
+      setErrorMessage("Konfirmasi kata sandi tidak sama.");
+      return;
+    }
     let bpdMember: (typeof bpdRecords)[number] | null = null;
     let aparaturMember: (typeof aparaturRecords)[number] | null = null;
     if (role === "bpd") {
@@ -1519,6 +1529,7 @@ function UserManagement({ onBack }: { onBack: () => void }) {
         body: {
           email,
           fullName,
+          password,
           role,
           bpdMemberName: bpdMember?.name ?? null,
           bpdMemberVillage: bpdMember?.village ?? null,
@@ -1530,7 +1541,7 @@ function UserManagement({ onBack }: { onBack: () => void }) {
 
       const response = data as { message?: unknown } | null;
       if (typeof response?.message !== "string") {
-        throw new Error("Fungsi undangan tidak mengembalikan konfirmasi.");
+        throw new Error("Fungsi penambahan pengguna tidak mengembalikan konfirmasi.");
       }
 
       setSuccessMessage(response.message);
@@ -1562,7 +1573,7 @@ function UserManagement({ onBack }: { onBack: () => void }) {
         <div className="module-welcome-copy">
           <span className="section-eyebrow">AKSES ADMINISTRATOR</span>
           <h1>Kelola Pengguna</h1>
-          <p>Undang akun baru dan tentukan perannya di portal Kinerja Desa.</p>
+          <p>Tambah akun baru dan tentukan perannya di portal Kinerja Desa.</p>
         </div>
         <div className="module-art"><span><UserPlus size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
       </section>
@@ -1570,7 +1581,7 @@ function UserManagement({ onBack }: { onBack: () => void }) {
       <section className="announcement-editor">
         <div className="announcement-editor-heading">
           <span className="module-info-icon"><UserPlus size={17} /></span>
-          <div><h2>Undang pengguna</h2><p>Pengguna akan menerima email untuk menyelesaikan pendaftaran dan membuat kata sandi.</p></div>
+          <div><h2>Tambah pengguna</h2><p>Akun dibuat langsung dan dapat masuk dengan kata sandi awal yang ditentukan.</p></div>
         </div>
         <form className="announcement-form" onSubmit={handleSubmit}>
           <label className="announcement-field">
@@ -1581,6 +1592,16 @@ function UserManagement({ onBack }: { onBack: () => void }) {
             <span>Email</span>
             <input name="email" type="email" maxLength={254} autoComplete="email" placeholder="nama@email.com" required />
           </label>
+          <div className="announcement-fields-row">
+            <label className="announcement-field">
+              <span>Kata sandi awal</span>
+              <input name="password" type="password" minLength={8} maxLength={72} autoComplete="new-password" placeholder="Minimal 8 karakter" required />
+            </label>
+            <label className="announcement-field">
+              <span>Konfirmasi kata sandi</span>
+              <input name="password_confirmation" type="password" minLength={8} maxLength={72} autoComplete="new-password" placeholder="Ulangi kata sandi" required />
+            </label>
+          </div>
           <label className="announcement-field">
             <span>Peran akun</span>
             <select
@@ -1629,7 +1650,7 @@ function UserManagement({ onBack }: { onBack: () => void }) {
           {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
           {successMessage && <div className="announcement-success" role="status">{successMessage}</div>}
           <button className="announcement-submit" type="submit" disabled={saving || !supabase}>
-            {saving ? "Mengirim undangan..." : "Kirim undangan"}
+            {saving ? "Menambahkan..." : "Tambah pengguna"}
             {!saving && <ArrowRight size={16} />}
           </button>
         </form>

@@ -52,7 +52,7 @@ Deno.serve(async (request: Request) => {
   const authorization = request.headers.get("Authorization");
   if (!supabaseUrl || !anonKey || !serviceRoleKey) {
     console.error("Required Supabase Edge Function environment variables are missing.");
-    return jsonResponse({ error: "Fungsi undangan belum dikonfigurasi." }, 500, headers);
+    return jsonResponse({ error: "Fungsi penambahan pengguna belum dikonfigurasi." }, 500, headers);
   }
   if (!authorization?.startsWith("Bearer ")) {
     return jsonResponse({ error: "Silakan masuk dengan akun superadmin." }, 401, headers);
@@ -62,7 +62,7 @@ Deno.serve(async (request: Request) => {
   try {
     const body: unknown = await request.json();
     if (typeof body !== "object" || body === null || Array.isArray(body)) {
-      return jsonResponse({ error: "Data undangan tidak valid." }, 400, headers);
+      return jsonResponse({ error: "Data pengguna tidak valid." }, 400, headers);
     }
     input = body as Record<string, unknown>;
   } catch {
@@ -71,6 +71,7 @@ Deno.serve(async (request: Request) => {
 
   const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
   const fullName = typeof input.fullName === "string" ? input.fullName.trim() : "";
+  const password = typeof input.password === "string" ? input.password : "";
   const bpdMemberName =
     typeof input.bpdMemberName === "string" ? input.bpdMemberName.trim() : "";
   const bpdMemberVillage =
@@ -85,6 +86,9 @@ Deno.serve(async (request: Request) => {
   }
   if (!fullName || fullName.length > 100) {
     return jsonResponse({ error: "Nama wajib diisi dan maksimal 100 karakter." }, 400, headers);
+  }
+  if (password.length < 8 || password.length > 72) {
+    return jsonResponse({ error: "Kata sandi wajib 8 sampai 72 karakter." }, 400, headers);
   }
   if (
     role !== "user" &&
@@ -182,23 +186,26 @@ Deno.serve(async (request: Request) => {
       }
     }
 
-    const { data: invitation, error: inviteError } =
-      await adminClient.auth.admin.inviteUserByEmail(email, {
-        data: { full_name: fullName },
+    const { data: createdUser, error: createError } =
+      await adminClient.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: fullName },
       });
-    if (inviteError) {
-      return jsonResponse({ error: `Undangan gagal dikirim: ${inviteError.message}` }, 400, headers);
+    if (createError) {
+      return jsonResponse({ error: `Pengguna gagal dibuat: ${createError.message}` }, 400, headers);
     }
-    if (!invitation.user) {
-      console.error("Supabase returned no user after sending an invitation.");
-      return jsonResponse({ error: "Undangan terkirim, tetapi akun tidak dapat dikonfirmasi." }, 500, headers);
+    if (!createdUser.user) {
+      console.error("Supabase returned no user after creating the account.");
+      return jsonResponse({ error: "Akun dibuat, tetapi pengguna tidak dapat dikonfirmasi." }, 500, headers);
     }
 
     const { error: updateRoleError } = await adminClient
       .from("user_roles")
       .upsert(
         {
-          user_id: invitation.user.id,
+          user_id: createdUser.user.id,
           role,
           bpd_member_name: role === "bpd" ? bpdMemberName : null,
           bpd_member_village: role === "bpd" ? bpdMemberVillage : null,
@@ -208,12 +215,12 @@ Deno.serve(async (request: Request) => {
         { onConflict: "user_id" },
       );
     if (updateRoleError) {
-      console.error("Invitation sent, but role assignment failed:", updateRoleError);
-      const { error: cleanupError } = await adminClient.auth.admin.deleteUser(invitation.user.id);
+      console.error("Account created, but role assignment failed:", updateRoleError);
+      const { error: cleanupError } = await adminClient.auth.admin.deleteUser(createdUser.user.id);
       if (cleanupError) {
-        console.error("Unable to cancel invitation after role assignment failed:", cleanupError);
+        console.error("Unable to delete account after role assignment failed:", cleanupError);
         return jsonResponse(
-          { error: "Undangan terkirim, tetapi peran gagal disimpan dan undangan tidak dapat dibatalkan." },
+          { error: "Akun dibuat, tetapi peran gagal disimpan dan akun tidak dapat dibatalkan." },
           500,
           headers,
         );
@@ -222,27 +229,27 @@ Deno.serve(async (request: Request) => {
         return jsonResponse(
           {
             error: role === "aparatur"
-              ? "Aparatur tersebut sudah ditautkan ke akun lain. Undangan dibatalkan."
-              : "Anggota BPD tersebut sudah ditautkan ke akun lain. Undangan dibatalkan.",
+              ? "Aparatur tersebut sudah ditautkan ke akun lain. Akun dibatalkan."
+              : "Anggota BPD tersebut sudah ditautkan ke akun lain. Akun dibatalkan.",
           },
           409,
           headers,
         );
       }
       return jsonResponse(
-        { error: "Peran akun gagal disimpan. Undangan dibatalkan; periksa user_roles di Supabase." },
+        { error: "Peran akun gagal disimpan. Akun dibatalkan; periksa user_roles di Supabase." },
         500,
         headers,
       );
     }
 
     return jsonResponse(
-      { message: `Undangan berhasil dikirim ke ${email} dengan peran ${role}.` },
+      { message: `Pengguna ${email} berhasil ditambahkan dengan peran ${role}.` },
       200,
       headers,
     );
   } catch (error: unknown) {
-    console.error("Unexpected error while inviting user:", error);
-    return jsonResponse({ error: "Terjadi kesalahan saat memproses undangan pengguna." }, 500, headers);
+    console.error("Unexpected error while creating user:", error);
+    return jsonResponse({ error: "Terjadi kesalahan saat menambahkan pengguna." }, 500, headers);
   }
 });
