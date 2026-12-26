@@ -140,11 +140,24 @@ export type PoskamlingShift = {
   shift_time: string;
   neighborhood: string;
   members: string[];
+  subdistrict: string;
+  village: string;
+  hamlet: string;
+  latitude: number | null;
+  longitude: number | null;
 };
 
 export type NewPoskamlingShift = Pick<
   PoskamlingShift,
-  "date" | "shift_time" | "neighborhood" | "members"
+  | "date"
+  | "shift_time"
+  | "neighborhood"
+  | "members"
+  | "subdistrict"
+  | "village"
+  | "hamlet"
+  | "latitude"
+  | "longitude"
 >;
 
 export type Village = {
@@ -210,7 +223,8 @@ const villageNewsImageBucket = "village-news-images";
 const villageNewsFields = "id,title,excerpt,body,category,published_at,read_time,image_url,image_path";
 const umkmProductImageBucket = "umkm-product-images";
 const umkmProductFields = "id,name,description,category,price,seller_name,seller_whatsapp,seller_address,image_url,image_path";
-const poskamlingShiftFields = "id,date,shift_time,neighborhood,members";
+const poskamlingShiftFields =
+  "id,date,shift_time,neighborhood,members,subdistrict,village,hamlet,latitude,longitude";
 const bpdActivityDocumentBucket = "bpd-activity-documents";
 const bpdActivityFields = "id,submitted_by,member_name,village,activity_name,activity_date,description,document_path,created_at";
 const bpdActivityDocumentTypes: Record<string, string> = {
@@ -727,8 +741,8 @@ export async function fetchDashboardData(): Promise<DashboardData> {
     .or(`village_id.is.null,village_id.in.(${villageIds.join(",")})`);
   const shiftsQuery = supabase
     .from("poskamling_shifts")
-    .select("id,date,shift_time,neighborhood,members")
-    .in("village_id", villageIds);
+    .select(poskamlingShiftFields)
+    .or(`village_id.is.null,village_id.in.(${villageIds.join(",")})`);
 
   const [announcements, news, products, shifts] = await Promise.all([
     announcementsQuery.order("published_at", { ascending: false }).limit(3),

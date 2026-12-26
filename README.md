@@ -53,6 +53,8 @@ Superadmin juga dapat mengundang akun dengan peran **Aparatur** dan menautkannya
 
 Fitur Poskamling menyediakan jadwal piket ronda malam yang dapat dibaca publik. Admin dan superadmin dapat menambah, mengubah, dan menghapus jadwal berdasarkan tanggal, jam, wilayah, serta nama petugas. Jalankan ulang `supabase/schema.sql` agar hak tulis jadwal tersedia.
 
+Setiap jadwal Poskamling menyimpan Kecamatan, Desa, Dusun, RT/RW, koordinat latitude/longitude, serta nama petugas. Admin dapat memilih lokasi dengan klik pada peta Leaflet; lokasi tersimpan ditampilkan sebagai marker pada daftar jadwal.
+
 ## Build produksi
 
 ```bash

@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import * as L from "leaflet";
 import {
   Activity,
   ArrowRight,
@@ -920,6 +921,7 @@ function Dashboard({
             <div className="shift-slot" key={shift.id}>
               <div className="shift-slot-time"><Clock3 size={14} /> {shift.shift_time}</div>
               <strong>{shift.neighborhood}</strong>
+              <span>{shift.subdistrict} · Desa {shift.village} · Dusun {shift.hamlet}</span>
               <span>{shift.members.join(" · ")}</span>
               {index === 0 && <span className="shift-live">SEDANG BERJALAN</span>}
             </div>
@@ -3132,6 +3134,86 @@ function BpdActivityReview() {
   );
 }
 
+const defaultPoskamlingPosition: [number, number] = [-6.9, 111.9];
+
+function PoskamlingLocationMap({
+  position,
+  onPositionChange,
+  label,
+  readOnly = false,
+}: {
+  position: [number, number];
+  onPositionChange?: (position: [number, number]) => void;
+  label?: string;
+  readOnly?: boolean;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const positionChangeRef = useRef(onPositionChange);
+
+  useEffect(() => {
+    positionChangeRef.current = onPositionChange;
+  }, [onPositionChange]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const map = L.map(container, {
+      scrollWheelZoom: false,
+      zoomControl: true,
+    }).setView(position, 15);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap",
+      maxZoom: 19,
+    }).addTo(map);
+
+    const marker = L.marker(position, {
+      icon: L.divIcon({
+        className: "poskamling-map-marker",
+        html: "<span></span>",
+        iconSize: [28, 28],
+        iconAnchor: [14, 28],
+      }),
+      title: label || "Lokasi Poskamling",
+    }).addTo(map);
+
+    mapRef.current = map;
+    markerRef.current = marker;
+
+    if (!readOnly) {
+      map.on("click", (event) => {
+        positionChangeRef.current?.([event.latlng.lat, event.latlng.lng]);
+      });
+    }
+
+    window.requestAnimationFrame(() => map.invalidateSize());
+
+    return () => {
+      map.off();
+      map.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mapRef.current || !markerRef.current) return;
+    mapRef.current.setView(position, mapRef.current.getZoom(), { animate: false });
+    markerRef.current.setLatLng(position);
+  }, [position]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="poskamling-map"
+      role="img"
+      aria-label={label || "Peta lokasi Poskamling"}
+    />
+  );
+}
+
 function PoskamlingManager({
   canManage,
   onBack,
@@ -3148,6 +3230,8 @@ function PoskamlingManager({
   const [editingShift, setEditingShift] = useState<PoskamlingShift | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PoskamlingShift | null>(null);
   const [selectedDate, setSelectedDate] = useState("");
+  const [latitude, setLatitude] = useState("");
+  const [longitude, setLongitude] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -3169,6 +3253,11 @@ function PoskamlingManager({
     };
   }, [refreshKey]);
 
+  useEffect(() => {
+    setLatitude(editingShift?.latitude?.toString() ?? "");
+    setLongitude(editingShift?.longitude?.toString() ?? "");
+  }, [editingShift]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -3177,15 +3266,40 @@ function PoskamlingManager({
       .split(/[,\n]+/)
       .map((member) => member.trim())
       .filter(Boolean);
+    const latitudeValue = String(formData.get("latitude") ?? "").trim();
+    const longitudeValue = String(formData.get("longitude") ?? "").trim();
+    const parsedLatitude = Number(latitudeValue);
+    const parsedLongitude = Number(longitudeValue);
     const shift: NewPoskamlingShift = {
       date: String(formData.get("date") ?? ""),
       shift_time: String(formData.get("shift_time") ?? "").trim(),
       neighborhood: String(formData.get("neighborhood") ?? "").trim(),
       members,
+      subdistrict: String(formData.get("subdistrict") ?? "").trim(),
+      village: String(formData.get("village") ?? "").trim(),
+      hamlet: String(formData.get("hamlet") ?? "").trim(),
+      latitude: parsedLatitude,
+      longitude: parsedLongitude,
     };
 
-    if (!shift.date || !shift.shift_time || !shift.neighborhood || members.length === 0) {
-      setErrorMessage("Tanggal, jam piket, wilayah, dan anggota wajib diisi.");
+    if (
+      !shift.date ||
+      !shift.shift_time ||
+      !shift.neighborhood ||
+      !shift.subdistrict ||
+      !shift.village ||
+      !shift.hamlet ||
+      members.length === 0 ||
+      !latitudeValue ||
+      !longitudeValue ||
+      !Number.isFinite(parsedLatitude) ||
+      !Number.isFinite(parsedLongitude) ||
+      parsedLatitude < -90 ||
+      parsedLatitude > 90 ||
+      parsedLongitude < -180 ||
+      parsedLongitude > 180
+    ) {
+      setErrorMessage("Tanggal, jam, wilayah, Kecamatan, Desa, Dusun, anggota, dan koordinat wajib diisi.");
       return;
     }
 
@@ -3199,6 +3313,8 @@ function PoskamlingManager({
         await createPoskamlingShift(shift);
       }
       form.reset();
+      setLatitude("");
+      setLongitude("");
       setEditingShift(null);
       setRefreshKey((current) => current + 1);
       setSuccessMessage(editingShift ? "Jadwal Poskamling berhasil diperbarui." : "Jadwal Poskamling berhasil ditambahkan.");
@@ -3232,6 +3348,22 @@ function PoskamlingManager({
   const visibleShifts = selectedDate
     ? shifts.filter((shift) => shift.date === selectedDate)
     : shifts;
+  const parsedLatitude = Number(latitude);
+  const parsedLongitude = Number(longitude);
+  const mapPosition: [number, number] =
+    Number.isFinite(parsedLatitude) &&
+    Number.isFinite(parsedLongitude) &&
+    parsedLatitude >= -90 &&
+    parsedLatitude <= 90 &&
+    parsedLongitude >= -180 &&
+    parsedLongitude <= 180
+      ? [parsedLatitude, parsedLongitude]
+      : defaultPoskamlingPosition;
+
+  function handleMapPositionChange(position: [number, number]) {
+    setLatitude(position[0].toFixed(6));
+    setLongitude(position[1].toFixed(6));
+  }
 
   return (
     <div className="announcement-manager poskamling-page">
@@ -3297,6 +3429,40 @@ function PoskamlingManager({
                 required
               />
             </label>
+            <div className="announcement-fields-row">
+              <label className="announcement-field">
+                <span>Kecamatan</span>
+                <input
+                  name="subdistrict"
+                  type="text"
+                  maxLength={100}
+                  defaultValue={editingShift?.subdistrict ?? "Senori"}
+                  required
+                />
+              </label>
+              <label className="announcement-field">
+                <span>Desa</span>
+                <input
+                  name="village"
+                  type="text"
+                  maxLength={100}
+                  defaultValue={editingShift?.village ?? ""}
+                  placeholder="Contoh: Medalem"
+                  required
+                />
+              </label>
+            </div>
+            <label className="announcement-field">
+              <span>Dusun</span>
+              <input
+                name="hamlet"
+                type="text"
+                maxLength={100}
+                defaultValue={editingShift?.hamlet ?? ""}
+                placeholder="Contoh: Soko"
+                required
+              />
+            </label>
             <label className="announcement-field">
               <span>Nama petugas</span>
               <textarea
@@ -3308,6 +3474,44 @@ function PoskamlingManager({
               />
               <small className="announcement-hint">Contoh: Ahmad, Budi, Candra</small>
             </label>
+            <div className="announcement-fields-row">
+              <label className="announcement-field">
+                <span>Latitude</span>
+                <input
+                  name="latitude"
+                  type="number"
+                  min="-90"
+                  max="90"
+                  step="any"
+                  value={latitude}
+                  onChange={(event) => setLatitude(event.target.value)}
+                  placeholder="-6.900000"
+                  required
+                />
+              </label>
+              <label className="announcement-field">
+                <span>Longitude</span>
+                <input
+                  name="longitude"
+                  type="number"
+                  min="-180"
+                  max="180"
+                  step="any"
+                  value={longitude}
+                  onChange={(event) => setLongitude(event.target.value)}
+                  placeholder="111.900000"
+                  required
+                />
+              </label>
+            </div>
+            <div className="poskamling-map-instruction">
+              <span>Klik peta untuk memilih lokasi Poskamling.</span>
+              <PoskamlingLocationMap
+                position={mapPosition}
+                onPositionChange={handleMapPositionChange}
+                label="Pilih lokasi Poskamling"
+              />
+            </div>
             {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
             {successMessage && <div className="announcement-success" role="status">{successMessage}</div>}
             <div className="announcement-form-actions">
@@ -3375,9 +3579,17 @@ function PoskamlingManager({
                   <div className="poskamling-card-meta">
                     <span><Clock3 size={13} /> {shift.shift_time}</span>
                     <span><MapPin size={13} /> {shift.neighborhood}</span>
+                    <span>{shift.subdistrict} · Desa {shift.village} · Dusun {shift.hamlet}</span>
                   </div>
                   <h3>{shift.members.join(" · ")}</h3>
                   <p>{formatDate(shift.date)}</p>
+                  {shift.latitude !== null && shift.longitude !== null && (
+                    <PoskamlingLocationMap
+                      position={[shift.latitude, shift.longitude]}
+                      label={`Lokasi Poskamling ${shift.neighborhood}, Desa ${shift.village}`}
+                      readOnly
+                    />
+                  )}
                 </div>
                 {canManage && (
                   <div className="announcement-item-actions">

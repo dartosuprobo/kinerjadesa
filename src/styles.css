@@ -309,6 +309,11 @@ h1, h2, h3, p { margin-top: 0; }
 .poskamling-card-meta span { display: inline-flex; align-items: center; gap: 4px; }
 .poskamling-card-copy h3 { margin: 8px 0 4px; color: #35463b; font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
 .poskamling-card-copy p { margin: 0; color: #96a199; font-size: 8px; }
+.poskamling-map-instruction { display: flex; flex-direction: column; gap: 7px; color: #718277; font-size: 9px; }
+.poskamling-map { width: 100%; height: 220px; overflow: hidden; border: 1px solid #dfe8e1; border-radius: 10px; background: #eef3ef; z-index: 0; }
+.poskamling-card-copy .poskamling-map { height: 130px; margin-top: 9px; }
+.poskamling-map-marker { background: transparent; border: 0; }
+.poskamling-map-marker span { display: block; width: 26px; height: 26px; border: 4px solid #fff; border-radius: 50% 50% 50% 0; background: #2d7c55; box-shadow: 0 3px 8px #173c2d55; transform: rotate(-45deg); }
 .page-footer { display: flex; justify-content: space-between; padding: 18px 2px 0; color: #a2ada5; font-size: 8px; }
 .footer-status { display: flex; align-items: center; gap: 5px; }
 .footer-status span { width: 5px; height: 5px; background: #73a681; border-radius: 50%; }
@@ -629,5 +634,7 @@ h1, h2, h3, p { margin-top: 0; }
   .poskamling-date-filter input { width: 100%; }
   .poskamling-card { flex-wrap: wrap; padding: 10px; }
   .poskamling-card .announcement-item-actions { width: 100%; justify-content: flex-end; }
+  .poskamling-map { height: 190px; }
+  .poskamling-card-copy .poskamling-map { height: 120px; }
   .login-dialog { padding: 27px 22px 22px; border-radius: 17px; }
 }

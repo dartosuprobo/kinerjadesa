@@ -121,6 +121,11 @@ create table if not exists public.poskamling_shifts (
   shift_time text not null,
   neighborhood text not null,
   members text[] not null default '{}',
+  subdistrict text not null default 'Senori',
+  village text not null default '',
+  hamlet text not null default '',
+  latitude double precision,
+  longitude double precision,
   created_at timestamptz not null default now()
 );
 
@@ -197,6 +202,34 @@ alter table public.umkm_products
   add column if not exists image_path text;
 alter table public.poskamling_shifts
   add column if not exists village_id uuid references public.villages(id) on delete set null;
+alter table public.poskamling_shifts
+  add column if not exists subdistrict text not null default 'Senori';
+alter table public.poskamling_shifts
+  add column if not exists village text not null default '';
+alter table public.poskamling_shifts
+  add column if not exists hamlet text not null default '';
+alter table public.poskamling_shifts
+  add column if not exists latitude double precision;
+alter table public.poskamling_shifts
+  add column if not exists longitude double precision;
+alter table public.poskamling_shifts
+  drop constraint if exists poskamling_shifts_latitude_check;
+alter table public.poskamling_shifts
+  add constraint poskamling_shifts_latitude_check
+  check (latitude is null or latitude between -90 and 90);
+alter table public.poskamling_shifts
+  drop constraint if exists poskamling_shifts_longitude_check;
+alter table public.poskamling_shifts
+  add constraint poskamling_shifts_longitude_check
+  check (longitude is null or longitude between -180 and 180);
+alter table public.poskamling_shifts
+  drop constraint if exists poskamling_shifts_coordinates_check;
+alter table public.poskamling_shifts
+  add constraint poskamling_shifts_coordinates_check
+  check (
+    (latitude is null and longitude is null)
+    or (latitude is not null and longitude is not null)
+  );
 
 create index if not exists villages_regency_name_idx
   on public.villages (regency, name);
