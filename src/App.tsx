@@ -37,11 +37,13 @@ import {
   X,
 } from "lucide-react";
 import {
+  createAparaturActivity,
   createBpdActivity,
   createAnnouncement,
   createUmkmProduct,
   createVillageNews,
   deleteBpdActivityDocument,
+  deleteAparaturActivityDocument,
   deleteAnnouncement,
   deleteAnnouncementFile,
   deleteAnnouncementImage,
@@ -50,6 +52,8 @@ import {
   deleteVillageNews,
   deleteVillageNewsImage,
   fetchAttendanceRecords,
+  fetchAparaturActivities,
+  fetchAparaturMemberProfile,
   fetchBpdActivities,
   fetchBpdMemberProfile,
   fetchAnnouncements,
@@ -61,6 +65,7 @@ import {
   getAnnouncementImageDownloadUrl,
   supabase,
   submitAttendanceAction,
+  uploadAparaturActivityDocument,
   uploadBpdActivityDocument,
   uploadUmkmProductImage,
   uploadVillageNewsImage,
@@ -72,6 +77,8 @@ import {
   type Announcement,
   type AttendanceAction,
   type AttendanceRecord,
+  type AparaturActivity,
+  type AparaturMemberProfile,
   type BpdActivity,
   type BpdMemberProfile,
   type DashboardData,
@@ -176,7 +183,13 @@ function getErrorMessage(error: unknown) {
 }
 
 function isUserRole(value: string): value is UserRole {
-  return value === "user" || value === "admin" || value === "superadmin" || value === "bpd";
+  return (
+    value === "user" ||
+    value === "admin" ||
+    value === "superadmin" ||
+    value === "bpd" ||
+    value === "aparatur"
+  );
 }
 
 function App() {
@@ -426,7 +439,14 @@ function App() {
               }}
             />
           ) : activeModule === "Aparatur" ? (
-            <AparaturDirectory />
+            <AparaturDirectory
+              authRole={authRole}
+              userId={authUser?.id ?? null}
+              onLogin={() => {
+                setLoginMessage("");
+                setLoginOpen(true);
+              }}
+            />
           ) : activeModule === "BPD" ? (
             <BpdDirectory
               authRole={authRole}
@@ -1442,6 +1462,7 @@ function UserManagement({ onBack }: { onBack: () => void }) {
     }
     const role: UserRole = roleValue;
     let bpdMember: (typeof bpdRecords)[number] | null = null;
+    let aparaturMember: (typeof aparaturRecords)[number] | null = null;
     if (role === "bpd") {
       const memberIndexValue = String(formData.get("bpd_member_index") ?? "");
       const memberIndex = Number(memberIndexValue);
@@ -1456,6 +1477,20 @@ function UserManagement({ onBack }: { onBack: () => void }) {
       }
       bpdMember = bpdRecords[memberIndex];
     }
+    if (role === "aparatur") {
+      const memberIndexValue = String(formData.get("aparatur_member_index") ?? "");
+      const memberIndex = Number(memberIndexValue);
+      if (
+        !memberIndexValue ||
+        !Number.isInteger(memberIndex) ||
+        memberIndex < 0 ||
+        !aparaturRecords[memberIndex]
+      ) {
+        setErrorMessage("Pilih aparatur yang akan ditautkan ke akun ini.");
+        return;
+      }
+      aparaturMember = aparaturRecords[memberIndex];
+    }
 
     setSaving(true);
     setErrorMessage("");
@@ -1468,6 +1503,8 @@ function UserManagement({ onBack }: { onBack: () => void }) {
           role,
           bpdMemberName: bpdMember?.name ?? null,
           bpdMemberVillage: bpdMember?.village ?? null,
+          aparaturMemberName: aparaturMember?.name ?? null,
+          aparaturMemberVillage: aparaturMember?.village ?? null,
         },
       });
       if (error) throw error;
@@ -1538,6 +1575,7 @@ function UserManagement({ onBack }: { onBack: () => void }) {
               <option value="admin">Admin</option>
               <option value="superadmin">Superadmin</option>
               <option value="bpd">Anggota BPD</option>
+              <option value="aparatur">Aparatur</option>
             </select>
           </label>
           {inviteRole === "bpd" && (
@@ -1552,6 +1590,20 @@ function UserManagement({ onBack }: { onBack: () => void }) {
                 ))}
               </select>
               <small className="announcement-hint">Akun ini akan tertaut ke satu anggota BPD.</small>
+            </label>
+          )}
+          {inviteRole === "aparatur" && (
+            <label className="announcement-field">
+              <span>Aparatur</span>
+              <select name="aparatur_member_index" defaultValue="" required>
+                <option value="" disabled>Pilih aparatur</option>
+                {aparaturRecords.map((member, index) => (
+                  <option key={`${member.village}-${member.name}-${index}`} value={index}>
+                    {member.name} · Desa {member.village} · {member.position}
+                  </option>
+                ))}
+              </select>
+              <small className="announcement-hint">Akun ini akan tertaut ke satu aparatur.</small>
             </label>
           )}
           {!supabase && <div className="login-message" role="alert">Konfigurasi Supabase belum tersedia.</div>}
@@ -2297,7 +2349,15 @@ function UmkmManager({
   );
 }
 
-function AparaturDirectory() {
+function AparaturDirectory({
+  authRole,
+  userId,
+  onLogin,
+}: {
+  authRole: UserRole;
+  userId: string | null;
+  onLogin: () => void;
+}) {
   const [query, setQuery] = useState("");
   const [selectedVillage, setSelectedVillage] = useState("");
   const [selectedPosition, setSelectedPosition] = useState("");
@@ -2450,7 +2510,223 @@ function AparaturDirectory() {
           </div>
         )}
       </section>
+
+      {authRole === "aparatur" && userId ? (
+        <AparaturActivityEntry userId={userId} />
+      ) : authRole === "admin" || authRole === "superadmin" ? (
+        <AparaturActivityReview />
+      ) : (
+        <div className="announcement-readonly bpd-access-note">
+          <ShieldCheck size={17} />
+          <span>
+            {userId
+              ? "Input kegiatan hanya tersedia untuk akun aparatur. Hubungi superadmin untuk mendapatkan akses."
+              : "Masuk dengan akun aparatur untuk menginput kegiatan kinerja."}
+          </span>
+          {!userId && <button className="announcement-submit" type="button" onClick={onLogin}>Masuk</button>}
+        </div>
+      )}
     </div>
+  );
+}
+
+function AparaturActivityEntry({ userId }: { userId: string }) {
+  const [profile, setProfile] = useState<AparaturMemberProfile | null>(null);
+  const [loadingProfile, setLoadingProfile] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [messageIsError, setMessageIsError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setLoadingProfile(true);
+    fetchAparaturMemberProfile()
+      .then((result) => {
+        if (active) setProfile(result);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setMessage(`Profil aparatur gagal dimuat: ${getErrorMessage(error)}`);
+          setMessageIsError(true);
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingProfile(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!profile) return;
+
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const selectedDocument = formData.get("document");
+    const documentFile = selectedDocument instanceof File && selectedDocument.size > 0
+      ? selectedDocument
+      : null;
+    let documentPath: string | null = null;
+    let activitySaved = false;
+    setSaving(true);
+    setMessage("");
+
+    try {
+      if (documentFile) {
+        documentPath = await uploadAparaturActivityDocument(documentFile);
+      }
+      await createAparaturActivity({
+        member_name: profile.aparatur_member_name,
+        village: profile.aparatur_member_village,
+        activity_name: String(formData.get("activity_name") ?? "").trim(),
+        activity_date: String(formData.get("activity_date") ?? ""),
+        description: String(formData.get("description") ?? "").trim(),
+        document_path: documentPath,
+      });
+      activitySaved = true;
+      form.reset();
+      setMessage("Kegiatan kinerja berhasil dikirim dan hanya dapat dilihat admin.");
+      setMessageIsError(false);
+    } catch (error: unknown) {
+      let errorMessage = `Kegiatan gagal dikirim: ${getErrorMessage(error)}`;
+      if (documentPath && !activitySaved) {
+        try {
+          await deleteAparaturActivityDocument(documentPath);
+        } catch (cleanupError: unknown) {
+          errorMessage += ` Dokumentasi yang terunggah gagal dibersihkan: ${getErrorMessage(cleanupError)}`;
+        }
+      }
+      setMessage(errorMessage);
+      setMessageIsError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="announcement-editor bpd-activity-panel">
+      <div className="announcement-editor-heading">
+        <span className="module-info-icon"><BriefcaseBusiness size={17} /></span>
+        <div>
+          <h2>Input kegiatan kinerja aparatur</h2>
+          <p>Kegiatan dikirim kepada admin dan tidak ditampilkan kepada publik.</p>
+        </div>
+      </div>
+      {loadingProfile ? (
+        <div className="loading-line">Memuat profil aparatur...</div>
+      ) : profile ? (
+        <form className="announcement-form" onSubmit={handleSubmit}>
+          <div className="bpd-submitter">
+            <strong>{profile.aparatur_member_name}</strong>
+            <span>Desa {profile.aparatur_member_village}</span>
+          </div>
+          <label className="announcement-field">
+            <span>Nama kegiatan</span>
+            <input name="activity_name" type="text" maxLength={150} placeholder="Contoh: Pelaksanaan pelayanan desa" required />
+          </label>
+          <label className="announcement-field">
+            <span>Tanggal kegiatan</span>
+            <input name="activity_date" type="date" defaultValue={getJakartaDateString()} required />
+          </label>
+          <label className="announcement-field">
+            <span>Uraian kegiatan</span>
+            <textarea name="description" rows={4} maxLength={3000} placeholder="Tuliskan ringkasan kegiatan dan hasilnya..." required />
+          </label>
+          <label className="announcement-field">
+            <span>Dokumentasi (opsional)</span>
+            <input name="document" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" />
+            <small className="announcement-hint">PDF, JPG, PNG, atau WebP · maksimal 5 MB</small>
+          </label>
+          {message && (
+            <div className={messageIsError ? "login-message" : "announcement-success"} role={messageIsError ? "alert" : "status"}>
+              {message}
+            </div>
+          )}
+          <button className="announcement-submit" type="submit" disabled={saving || !supabase}>
+            {saving ? "Mengirim kegiatan..." : "Kirim kegiatan"}
+            {!saving && <ArrowRight size={16} />}
+          </button>
+        </form>
+      ) : (
+        <div className="login-message" role="alert">
+          {message || "Profil akun ini belum ditautkan ke aparatur."}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function AparaturActivityReview() {
+  const [activities, setActivities] = useState<AparaturActivity[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setErrorMessage("");
+    fetchAparaturActivities()
+      .then((records) => {
+        if (active) setActivities(records);
+      })
+      .catch((error: unknown) => {
+        if (active) setErrorMessage(`Laporan kegiatan aparatur gagal dimuat: ${getErrorMessage(error)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
+
+  return (
+    <section className="section-block bpd-activity-panel">
+      <div className="section-heading">
+        <div>
+          <span className="section-eyebrow">AKSES ADMIN</span>
+          <h2>Laporan kegiatan kinerja aparatur</h2>
+        </div>
+        <button
+          className="text-action"
+          type="button"
+          onClick={() => setRefreshKey((current) => current + 1)}
+          disabled={loading}
+        >
+          Muat ulang
+        </button>
+      </div>
+      {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+      {loading ? (
+        <div className="loading-line">Memuat laporan kegiatan...</div>
+      ) : activities.length > 0 ? (
+        <div className="bpd-activity-list">
+          {activities.map((activity) => (
+            <article className="bpd-activity-card" key={activity.id}>
+              <div className="bpd-activity-meta">
+                <span>{formatDate(activity.activity_date)}</span>
+                <span>Desa {activity.village}</span>
+              </div>
+              <h3>{activity.activity_name}</h3>
+              <strong className="bpd-activity-member">{activity.member_name}</strong>
+              <p>{activity.description}</p>
+              {activity.document_url && (
+                <a className="announcement-attachment" href={activity.document_url} target="_blank" rel="noopener noreferrer">
+                  <FileText size={14} /> Lihat dokumentasi
+                </a>
+              )}
+            </article>
+          ))}
+        </div>
+      ) : (
+        <EmptyState label="Belum ada laporan kegiatan kinerja aparatur." />
+      )}
+    </section>
   );
 }
 

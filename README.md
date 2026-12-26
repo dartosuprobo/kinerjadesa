@@ -49,6 +49,8 @@ Fitur BPD menyediakan direktori anggota BPD Kecamatan Senori dengan pencarian na
 
 Superadmin dapat mengundang akun dengan peran **Anggota BPD** dan menautkannya ke satu anggota pada direktori. Anggota BPD dapat mengirim nama kegiatan, tanggal, uraian, dan dokumentasi PDF/JPG/PNG/WebP maksimal 5 MB. Laporan dan dokumentasi privat hanya dapat dibaca admin/superadmin. Fitur ini memerlukan menjalankan ulang `supabase/schema.sql` dan deploy ulang Edge Function `admin-invite-user`.
 
+Superadmin juga dapat mengundang akun dengan peran **Aparatur** dan menautkannya ke satu aparatur pada direktori. Aparatur dapat mengirim kegiatan kinerja dengan tanggal, uraian, dan dokumentasi PDF/JPG/PNG/WebP maksimal 5 MB. Laporan dan dokumentasi aparatur hanya dapat dibaca admin/superadmin.
+
 ## Build produksi
 
 ```bash

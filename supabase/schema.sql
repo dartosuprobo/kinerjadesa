@@ -2,7 +2,8 @@ create extension if not exists pgcrypto;
 
 create table if not exists public.user_roles (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  role text not null default 'user' check (role in ('user', 'admin', 'superadmin', 'bpd')),
+  role text not null default 'user'
+    check (role in ('user', 'admin', 'superadmin', 'bpd', 'aparatur')),
   created_at timestamptz not null default now()
 );
 
@@ -11,10 +12,14 @@ alter table public.user_roles
 alter table public.user_roles
   add column if not exists bpd_member_village text;
 alter table public.user_roles
+  add column if not exists aparatur_member_name text;
+alter table public.user_roles
+  add column if not exists aparatur_member_village text;
+alter table public.user_roles
   drop constraint if exists user_roles_role_check;
 alter table public.user_roles
   add constraint user_roles_role_check
-  check (role in ('user', 'admin', 'superadmin', 'bpd'));
+  check (role in ('user', 'admin', 'superadmin', 'bpd', 'aparatur'));
 alter table public.user_roles
   drop constraint if exists user_roles_bpd_member_check;
 alter table public.user_roles
@@ -26,6 +31,18 @@ alter table public.user_roles
     or (role <> 'bpd'
       and bpd_member_name is null
       and bpd_member_village is null)
+  );
+alter table public.user_roles
+  drop constraint if exists user_roles_aparatur_member_check;
+alter table public.user_roles
+  add constraint user_roles_aparatur_member_check
+  check (
+    (role = 'aparatur'
+      and nullif(pg_catalog.btrim(aparatur_member_name), '') is not null
+      and nullif(pg_catalog.btrim(aparatur_member_village), '') is not null)
+    or (role <> 'aparatur'
+      and aparatur_member_name is null
+      and aparatur_member_village is null)
   );
 
 create table if not exists public.subdistricts (
@@ -134,6 +151,22 @@ create table if not exists public.bpd_activities (
   )
 );
 
+create table if not exists public.aparatur_activities (
+  id uuid primary key default gen_random_uuid(),
+  submitted_by uuid not null references auth.users(id) on delete cascade,
+  member_name text not null,
+  village text not null,
+  activity_name text not null check (length(pg_catalog.btrim(activity_name)) > 0),
+  activity_date date not null,
+  description text not null check (length(pg_catalog.btrim(description)) > 0),
+  document_path text,
+  created_at timestamptz not null default now(),
+  check (
+    document_path is null
+    or document_path like submitted_by::text || '/%'
+  )
+);
+
 alter table public.announcements
   add column if not exists village_id uuid references public.villages(id) on delete set null;
 alter table public.announcements
@@ -182,6 +215,11 @@ create index if not exists bpd_activities_date_created_idx
 create unique index if not exists user_roles_bpd_member_assignment_key
   on public.user_roles (bpd_member_name, bpd_member_village)
   where role = 'bpd';
+create index if not exists aparatur_activities_date_created_idx
+  on public.aparatur_activities (activity_date desc, created_at desc);
+create unique index if not exists user_roles_aparatur_member_assignment_key
+  on public.user_roles (aparatur_member_name, aparatur_member_village)
+  where role = 'aparatur';
 
 alter table public.subdistricts enable row level security;
 alter table public.villages enable row level security;
@@ -192,6 +230,7 @@ alter table public.poskamling_shifts enable row level security;
 alter table public.user_roles enable row level security;
 alter table public.attendance_records enable row level security;
 alter table public.bpd_activities enable row level security;
+alter table public.aparatur_activities enable row level security;
 
 drop policy if exists "Public can read Tuban subdistricts" on public.subdistricts;
 drop policy if exists "Public can read Tuban villages" on public.villages;
@@ -212,6 +251,8 @@ drop policy if exists "Admins can delete UMKM products" on public.umkm_products;
 drop policy if exists "Users can read their own attendance" on public.attendance_records;
 drop policy if exists "Admins can read BPD activities" on public.bpd_activities;
 drop policy if exists "BPD members can submit activities" on public.bpd_activities;
+drop policy if exists "Admins can read Aparatur activities" on public.aparatur_activities;
+drop policy if exists "Aparatur members can submit activities" on public.aparatur_activities;
 
 create policy "Public can read Tuban subdistricts"
   on public.subdistricts for select to anon, authenticated using (regency = 'Tuban');
@@ -231,23 +272,6 @@ create policy "Users can read their own role"
 create policy "Users can read their own attendance"
   on public.attendance_records for select to authenticated
   using (user_id = (select auth.uid()));
-
-create policy "Admins can read BPD activities"
-  on public.bpd_activities for select to authenticated
-  using ((select public.is_announcement_editor()));
-create policy "BPD members can submit activities"
-  on public.bpd_activities for insert to authenticated
-  with check (
-    submitted_by = (select auth.uid())
-    and exists (
-      select 1
-      from public.user_roles as member_role
-      where member_role.user_id = (select auth.uid())
-        and member_role.role = 'bpd'
-        and member_role.bpd_member_name = bpd_activities.member_name
-        and member_role.bpd_member_village = bpd_activities.village
-    )
-  );
 
 create or replace function public.assign_initial_user_role()
 returns trigger
@@ -306,6 +330,40 @@ $$;
 
 revoke all on function public.is_announcement_editor() from public, anon, authenticated;
 grant execute on function public.is_announcement_editor() to authenticated;
+
+create policy "Admins can read BPD activities"
+  on public.bpd_activities for select to authenticated
+  using ((select public.is_announcement_editor()));
+create policy "BPD members can submit activities"
+  on public.bpd_activities for insert to authenticated
+  with check (
+    submitted_by = (select auth.uid())
+    and exists (
+      select 1
+      from public.user_roles as member_role
+      where member_role.user_id = (select auth.uid())
+        and member_role.role = 'bpd'
+        and member_role.bpd_member_name = bpd_activities.member_name
+        and member_role.bpd_member_village = bpd_activities.village
+    )
+  );
+
+create policy "Admins can read Aparatur activities"
+  on public.aparatur_activities for select to authenticated
+  using ((select public.is_announcement_editor()));
+create policy "Aparatur members can submit activities"
+  on public.aparatur_activities for insert to authenticated
+  with check (
+    submitted_by = (select auth.uid())
+    and exists (
+      select 1
+      from public.user_roles as member_role
+      where member_role.user_id = (select auth.uid())
+        and member_role.role = 'aparatur'
+        and member_role.aparatur_member_name = aparatur_activities.member_name
+        and member_role.aparatur_member_village = aparatur_activities.village
+    )
+  );
 
 create policy "Admins can create announcements"
   on public.announcements for insert to authenticated
@@ -567,6 +625,55 @@ create policy "BPD members can delete their own activity documents"
     )
   );
 
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'aparatur-activity-documents',
+  'aparatur-activity-documents',
+  false,
+  5242880,
+  array['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set name = excluded.name,
+    public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Admins can read Aparatur activity documents" on storage.objects;
+drop policy if exists "Aparatur members can upload their own activity documents" on storage.objects;
+drop policy if exists "Aparatur members can delete their own activity documents" on storage.objects;
+
+create policy "Admins can read Aparatur activity documents"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'aparatur-activity-documents'
+    and (select public.is_announcement_editor())
+  );
+create policy "Aparatur members can upload their own activity documents"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'aparatur-activity-documents'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and exists (
+      select 1
+      from public.user_roles as member_role
+      where member_role.user_id = (select auth.uid())
+        and member_role.role = 'aparatur'
+    )
+  );
+create policy "Aparatur members can delete their own activity documents"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'aparatur-activity-documents'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and exists (
+      select 1
+      from public.user_roles as member_role
+      where member_role.user_id = (select auth.uid())
+        and member_role.role = 'aparatur'
+    )
+  );
+
 create or replace function public.record_attendance(p_action text)
 returns public.attendance_records
 language plpgsql
@@ -631,6 +738,8 @@ grant select on table public.attendance_records to authenticated;
 revoke insert, update, delete on table public.attendance_records from anon, authenticated;
 revoke all on table public.bpd_activities from anon, authenticated;
 grant select, insert on table public.bpd_activities to authenticated;
+revoke all on table public.aparatur_activities from anon, authenticated;
+grant select, insert on table public.aparatur_activities to authenticated;
 grant insert, update, delete on table public.announcements to authenticated;
 grant insert, update, delete on table public.village_news to authenticated;
 grant insert, update, delete on table public.umkm_products to authenticated;

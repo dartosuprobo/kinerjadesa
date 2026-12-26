@@ -14,7 +14,7 @@ export type Announcement = {
   attachment_name: string | null;
 };
 
-export type UserRole = "user" | "admin" | "superadmin" | "bpd";
+export type UserRole = "user" | "admin" | "superadmin" | "bpd" | "aparatur";
 
 export type BpdMemberProfile = {
   user_id: string;
@@ -32,6 +32,28 @@ export type NewBpdActivity = {
 };
 
 export type BpdActivity = NewBpdActivity & {
+  id: string;
+  submitted_by: string;
+  created_at: string;
+  document_url: string | null;
+};
+
+export type AparaturMemberProfile = {
+  user_id: string;
+  aparatur_member_name: string;
+  aparatur_member_village: string;
+};
+
+export type NewAparaturActivity = {
+  member_name: string;
+  village: string;
+  activity_name: string;
+  activity_date: string;
+  description: string;
+  document_path: string | null;
+};
+
+export type AparaturActivity = NewAparaturActivity & {
   id: string;
   submitted_by: string;
   created_at: string;
@@ -191,6 +213,8 @@ const bpdActivityDocumentTypes: Record<string, string> = {
   "image/png": "png",
   "image/webp": "webp",
 };
+const aparaturActivityDocumentBucket = "aparatur-activity-documents";
+const aparaturActivityFields = "id,submitted_by,member_name,village,activity_name,activity_date,description,document_path,created_at";
 const announcementImageTypes: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -224,7 +248,12 @@ export async function fetchUserRole(userId: string): Promise<UserRole> {
     .maybeSingle();
   if (error) throw error;
 
-  if (data?.role === "admin" || data?.role === "superadmin" || data?.role === "bpd") {
+  if (
+    data?.role === "admin" ||
+    data?.role === "superadmin" ||
+    data?.role === "bpd" ||
+    data?.role === "aparatur"
+  ) {
     return data.role;
   }
   return "user";
@@ -257,6 +286,36 @@ export async function fetchBpdMemberProfile(): Promise<BpdMemberProfile> {
     user_id: data.user_id,
     bpd_member_name: data.bpd_member_name,
     bpd_member_village: data.bpd_member_village,
+  };
+}
+
+export async function fetchAparaturMemberProfile(): Promise<AparaturMemberProfile> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk dengan akun aparatur.");
+
+  const { data, error } = await supabase
+    .from("user_roles")
+    .select("user_id,aparatur_member_name,aparatur_member_village,role")
+    .eq("user_id", userData.user.id)
+    .maybeSingle();
+  if (error) throw error;
+  if (
+    data?.role !== "aparatur" ||
+    typeof data.aparatur_member_name !== "string" ||
+    typeof data.aparatur_member_village !== "string"
+  ) {
+    throw new Error("Akun ini belum ditautkan ke aparatur.");
+  }
+
+  return {
+    user_id: data.user_id,
+    aparatur_member_name: data.aparatur_member_name,
+    aparatur_member_village: data.aparatur_member_village,
   };
 }
 
@@ -796,6 +855,97 @@ export async function fetchBpdActivities(): Promise<BpdActivity[]> {
 
       const { data: document, error: documentError } = await supabase.storage
         .from(bpdActivityDocumentBucket)
+        .createSignedUrl(activity.document_path, 600);
+      if (documentError) throw documentError;
+
+      return { ...activity, document_url: document.signedUrl };
+    }),
+  );
+}
+
+export async function uploadAparaturActivityDocument(file: File): Promise<string> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const extension = bpdActivityDocumentTypes[file.type];
+  if (!extension) {
+    throw new Error("Dokumentasi kegiatan harus berupa PDF, JPG, PNG, atau WebP.");
+  }
+  if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+    throw new Error("Ukuran dokumentasi harus lebih dari 0 dan maksimal 5 MB.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk dengan akun aparatur.");
+
+  const path = `${userData.user.id}/${createStorageObjectId()}.${extension}`;
+  const { error } = await supabase.storage
+    .from(aparaturActivityDocumentBucket)
+    .upload(path, file, {
+      cacheControl: "3600",
+      contentType: file.type,
+      upsert: false,
+    });
+  if (error) throw error;
+  return path;
+}
+
+export async function deleteAparaturActivityDocument(path: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user || !path.startsWith(`${userData.user.id}/`)) {
+    throw new Error("Lokasi dokumentasi kegiatan aparatur tidak valid.");
+  }
+
+  const { error } = await supabase.storage
+    .from(aparaturActivityDocumentBucket)
+    .remove([path]);
+  if (error) throw error;
+}
+
+export async function createAparaturActivity(
+  activity: NewAparaturActivity,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk dengan akun aparatur.");
+
+  const { error } = await supabase
+    .from("aparatur_activities")
+    .insert({ ...activity, submitted_by: userData.user.id });
+  if (error) throw error;
+}
+
+export async function fetchAparaturActivities(): Promise<AparaturActivity[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("aparatur_activities")
+    .select(aparaturActivityFields)
+    .order("activity_date", { ascending: false })
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+
+  return Promise.all(
+    (data ?? []).map(async (activity) => {
+      if (!activity.document_path) {
+        return { ...activity, document_url: null };
+      }
+
+      const { data: document, error: documentError } = await supabase.storage
+        .from(aparaturActivityDocumentBucket)
         .createSignedUrl(activity.document_path, 600);
       if (documentError) throw documentError;
 

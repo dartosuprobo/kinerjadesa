@@ -75,6 +75,10 @@ Deno.serve(async (request: Request) => {
     typeof input.bpdMemberName === "string" ? input.bpdMemberName.trim() : "";
   const bpdMemberVillage =
     typeof input.bpdMemberVillage === "string" ? input.bpdMemberVillage.trim() : "";
+  const aparaturMemberName =
+    typeof input.aparaturMemberName === "string" ? input.aparaturMemberName.trim() : "";
+  const aparaturMemberVillage =
+    typeof input.aparaturMemberVillage === "string" ? input.aparaturMemberVillage.trim() : "";
   const role = input.role;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return jsonResponse({ error: "Alamat email tidak valid." }, 400, headers);
@@ -82,7 +86,13 @@ Deno.serve(async (request: Request) => {
   if (!fullName || fullName.length > 100) {
     return jsonResponse({ error: "Nama wajib diisi dan maksimal 100 karakter." }, 400, headers);
   }
-  if (role !== "user" && role !== "admin" && role !== "superadmin" && role !== "bpd") {
+  if (
+    role !== "user" &&
+    role !== "admin" &&
+    role !== "superadmin" &&
+    role !== "bpd" &&
+    role !== "aparatur"
+  ) {
     return jsonResponse({ error: "Peran akun tidak valid." }, 400, headers);
   }
   if (
@@ -90,6 +100,17 @@ Deno.serve(async (request: Request) => {
     (!bpdMemberName || bpdMemberName.length > 150 || !bpdMemberVillage || bpdMemberVillage.length > 100)
   ) {
     return jsonResponse({ error: "Pilih anggota BPD yang akan ditautkan ke akun ini." }, 400, headers);
+  }
+  if (
+    role === "aparatur" &&
+    (
+      !aparaturMemberName ||
+      aparaturMemberName.length > 150 ||
+      !aparaturMemberVillage ||
+      aparaturMemberVillage.length > 100
+    )
+  ) {
+    return jsonResponse({ error: "Pilih aparatur yang akan ditautkan ke akun ini." }, 400, headers);
   }
 
   try {
@@ -140,6 +161,27 @@ Deno.serve(async (request: Request) => {
       }
     }
 
+    if (role === "aparatur") {
+      const { data: assignedMember, error: assignmentLookupError } = await adminClient
+        .from("user_roles")
+        .select("user_id")
+        .eq("role", "aparatur")
+        .eq("aparatur_member_name", aparaturMemberName)
+        .eq("aparatur_member_village", aparaturMemberVillage)
+        .maybeSingle();
+      if (assignmentLookupError) {
+        console.error("Unable to check Aparatur member assignment:", assignmentLookupError);
+        return jsonResponse({ error: "Penautan aparatur tidak dapat diverifikasi." }, 500, headers);
+      }
+      if (assignedMember) {
+        return jsonResponse(
+          { error: "Aparatur tersebut sudah ditautkan ke akun lain." },
+          409,
+          headers,
+        );
+      }
+    }
+
     const { data: invitation, error: inviteError } =
       await adminClient.auth.admin.inviteUserByEmail(email, {
         data: { full_name: fullName },
@@ -160,6 +202,8 @@ Deno.serve(async (request: Request) => {
           role,
           bpd_member_name: role === "bpd" ? bpdMemberName : null,
           bpd_member_village: role === "bpd" ? bpdMemberVillage : null,
+          aparatur_member_name: role === "aparatur" ? aparaturMemberName : null,
+          aparatur_member_village: role === "aparatur" ? aparaturMemberVillage : null,
         },
         { onConflict: "user_id" },
       );
@@ -176,7 +220,11 @@ Deno.serve(async (request: Request) => {
       }
       if (updateRoleError.code === "23505") {
         return jsonResponse(
-          { error: "Anggota BPD tersebut sudah ditautkan ke akun lain. Undangan dibatalkan." },
+          {
+            error: role === "aparatur"
+              ? "Aparatur tersebut sudah ditautkan ke akun lain. Undangan dibatalkan."
+              : "Anggota BPD tersebut sudah ditautkan ke akun lain. Undangan dibatalkan.",
+          },
           409,
           headers,
         );
