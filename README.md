@@ -43,6 +43,8 @@ Superadmin dapat mengundang pengguna baru melalui menu **Pengguna** dan memilih 
 
 Fitur Absensi memerlukan akun yang sudah masuk, tetapi tidak lagi meminta passkey atau verifikasi biometrik. Passkey yang sebelumnya didaftarkan tidak perlu dihapus; fitur Absensi tidak menggunakannya. Check-in/check-out dan waktu dicatat oleh fungsi Supabase, sementara setiap pengguna hanya dapat membaca riwayat miliknya sendiri. Jalankan ulang `supabase/schema.sql` agar fungsi pencatatan mengizinkan sesi login biasa.
 
+Fitur Aparatur menyediakan direktori perangkat desa Kecamatan Senori dengan pencarian nama/jabatan, filter desa dan jabatan, serta paginasi. Data kurasi di `src/aparaturData.ts` hanya memuat nama, kecamatan, desa, jabatan, dan pendidikan; nomor identitas, rekening, jaminan sosial, dan kontak dari sumber tidak disalin. Untuk memperbarui direktori, perbarui data kurasi tersebut.
+
 ## Build produksi
 
 ```bash
