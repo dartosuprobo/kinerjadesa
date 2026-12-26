@@ -47,6 +47,8 @@ Fitur Aparatur menyediakan direktori perangkat desa Kecamatan Senori dengan penc
 
 Fitur BPD menyediakan direktori anggota BPD Kecamatan Senori dengan pencarian nama/jabatan, filter desa dan jabatan, serta paginasi. Data kurasi di `src/bpdData.ts` hanya memuat nama, desa, jabatan, pendidikan, masa bakti, dan status; nomor identitas, rekening, jaminan sosial, serta kontak dari sumber tidak disalin.
 
+Superadmin dapat mengundang akun dengan peran **Anggota BPD** dan menautkannya ke satu anggota pada direktori. Anggota BPD dapat mengirim nama kegiatan, tanggal, uraian, dan dokumentasi PDF/JPG/PNG/WebP maksimal 5 MB. Laporan dan dokumentasi privat hanya dapat dibaca admin/superadmin. Fitur ini memerlukan menjalankan ulang `supabase/schema.sql` dan deploy ulang Edge Function `admin-invite-user`.
+
 ## Build produksi
 
 ```bash

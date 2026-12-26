@@ -2,9 +2,31 @@ create extension if not exists pgcrypto;
 
 create table if not exists public.user_roles (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  role text not null default 'user' check (role in ('user', 'admin', 'superadmin')),
+  role text not null default 'user' check (role in ('user', 'admin', 'superadmin', 'bpd')),
   created_at timestamptz not null default now()
 );
+
+alter table public.user_roles
+  add column if not exists bpd_member_name text;
+alter table public.user_roles
+  add column if not exists bpd_member_village text;
+alter table public.user_roles
+  drop constraint if exists user_roles_role_check;
+alter table public.user_roles
+  add constraint user_roles_role_check
+  check (role in ('user', 'admin', 'superadmin', 'bpd'));
+alter table public.user_roles
+  drop constraint if exists user_roles_bpd_member_check;
+alter table public.user_roles
+  add constraint user_roles_bpd_member_check
+  check (
+    (role = 'bpd'
+      and nullif(pg_catalog.btrim(bpd_member_name), '') is not null
+      and nullif(pg_catalog.btrim(bpd_member_village), '') is not null)
+    or (role <> 'bpd'
+      and bpd_member_name is null
+      and bpd_member_village is null)
+  );
 
 create table if not exists public.subdistricts (
   id uuid primary key default gen_random_uuid(),
@@ -96,6 +118,22 @@ create table if not exists public.attendance_records (
   check (check_out is null or check_out >= check_in)
 );
 
+create table if not exists public.bpd_activities (
+  id uuid primary key default gen_random_uuid(),
+  submitted_by uuid not null references auth.users(id) on delete cascade,
+  member_name text not null,
+  village text not null,
+  activity_name text not null check (length(pg_catalog.btrim(activity_name)) > 0),
+  activity_date date not null,
+  description text not null check (length(pg_catalog.btrim(description)) > 0),
+  document_path text,
+  created_at timestamptz not null default now(),
+  check (
+    document_path is null
+    or document_path like submitted_by::text || '/%'
+  )
+);
+
 alter table public.announcements
   add column if not exists village_id uuid references public.villages(id) on delete set null;
 alter table public.announcements
@@ -139,6 +177,11 @@ create index if not exists umkm_products_village_created_at_idx
   on public.umkm_products (village_id, created_at desc);
 create index if not exists poskamling_shifts_village_date_idx
   on public.poskamling_shifts (village_id, date, shift_time);
+create index if not exists bpd_activities_date_created_idx
+  on public.bpd_activities (activity_date desc, created_at desc);
+create unique index if not exists user_roles_bpd_member_assignment_key
+  on public.user_roles (bpd_member_name, bpd_member_village)
+  where role = 'bpd';
 
 alter table public.subdistricts enable row level security;
 alter table public.villages enable row level security;
@@ -148,6 +191,7 @@ alter table public.umkm_products enable row level security;
 alter table public.poskamling_shifts enable row level security;
 alter table public.user_roles enable row level security;
 alter table public.attendance_records enable row level security;
+alter table public.bpd_activities enable row level security;
 
 drop policy if exists "Public can read Tuban subdistricts" on public.subdistricts;
 drop policy if exists "Public can read Tuban villages" on public.villages;
@@ -166,6 +210,8 @@ drop policy if exists "Admins can create UMKM products" on public.umkm_products;
 drop policy if exists "Admins can update UMKM products" on public.umkm_products;
 drop policy if exists "Admins can delete UMKM products" on public.umkm_products;
 drop policy if exists "Users can read their own attendance" on public.attendance_records;
+drop policy if exists "Admins can read BPD activities" on public.bpd_activities;
+drop policy if exists "BPD members can submit activities" on public.bpd_activities;
 
 create policy "Public can read Tuban subdistricts"
   on public.subdistricts for select to anon, authenticated using (regency = 'Tuban');
@@ -185,6 +231,23 @@ create policy "Users can read their own role"
 create policy "Users can read their own attendance"
   on public.attendance_records for select to authenticated
   using (user_id = (select auth.uid()));
+
+create policy "Admins can read BPD activities"
+  on public.bpd_activities for select to authenticated
+  using ((select public.is_announcement_editor()));
+create policy "BPD members can submit activities"
+  on public.bpd_activities for insert to authenticated
+  with check (
+    submitted_by = (select auth.uid())
+    and exists (
+      select 1
+      from public.user_roles as member_role
+      where member_role.user_id = (select auth.uid())
+        and member_role.role = 'bpd'
+        and member_role.bpd_member_name = bpd_activities.member_name
+        and member_role.bpd_member_village = bpd_activities.village
+    )
+  );
 
 create or replace function public.assign_initial_user_role()
 returns trigger
@@ -455,6 +518,55 @@ create policy "Admins can delete UMKM product images"
     and (select public.is_announcement_editor())
   );
 
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'bpd-activity-documents',
+  'bpd-activity-documents',
+  false,
+  5242880,
+  array['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set name = excluded.name,
+    public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Admins can read BPD activity documents" on storage.objects;
+drop policy if exists "BPD members can upload their own activity documents" on storage.objects;
+drop policy if exists "BPD members can delete their own activity documents" on storage.objects;
+
+create policy "Admins can read BPD activity documents"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'bpd-activity-documents'
+    and (select public.is_announcement_editor())
+  );
+create policy "BPD members can upload their own activity documents"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'bpd-activity-documents'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and exists (
+      select 1
+      from public.user_roles as member_role
+      where member_role.user_id = (select auth.uid())
+        and member_role.role = 'bpd'
+    )
+  );
+create policy "BPD members can delete their own activity documents"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'bpd-activity-documents'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+    and exists (
+      select 1
+      from public.user_roles as member_role
+      where member_role.user_id = (select auth.uid())
+        and member_role.role = 'bpd'
+    )
+  );
+
 create or replace function public.record_attendance(p_action text)
 returns public.attendance_records
 language plpgsql
@@ -517,6 +629,8 @@ grant select on table
 to anon, authenticated;
 grant select on table public.attendance_records to authenticated;
 revoke insert, update, delete on table public.attendance_records from anon, authenticated;
+revoke all on table public.bpd_activities from anon, authenticated;
+grant select, insert on table public.bpd_activities to authenticated;
 grant insert, update, delete on table public.announcements to authenticated;
 grant insert, update, delete on table public.village_news to authenticated;
 grant insert, update, delete on table public.umkm_products to authenticated;

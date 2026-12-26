@@ -14,7 +14,29 @@ export type Announcement = {
   attachment_name: string | null;
 };
 
-export type UserRole = "user" | "admin" | "superadmin";
+export type UserRole = "user" | "admin" | "superadmin" | "bpd";
+
+export type BpdMemberProfile = {
+  user_id: string;
+  bpd_member_name: string;
+  bpd_member_village: string;
+};
+
+export type NewBpdActivity = {
+  member_name: string;
+  village: string;
+  activity_name: string;
+  activity_date: string;
+  description: string;
+  document_path: string | null;
+};
+
+export type BpdActivity = NewBpdActivity & {
+  id: string;
+  submitted_by: string;
+  created_at: string;
+  document_url: string | null;
+};
 
 export type NewAnnouncement = Pick<
   Announcement,
@@ -161,6 +183,14 @@ const villageNewsImageBucket = "village-news-images";
 const villageNewsFields = "id,title,excerpt,body,category,published_at,read_time,image_url,image_path";
 const umkmProductImageBucket = "umkm-product-images";
 const umkmProductFields = "id,name,description,category,price,seller_name,seller_whatsapp,seller_address,image_url,image_path";
+const bpdActivityDocumentBucket = "bpd-activity-documents";
+const bpdActivityFields = "id,submitted_by,member_name,village,activity_name,activity_date,description,document_path,created_at";
+const bpdActivityDocumentTypes: Record<string, string> = {
+  "application/pdf": "pdf",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
 const announcementImageTypes: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -194,8 +224,40 @@ export async function fetchUserRole(userId: string): Promise<UserRole> {
     .maybeSingle();
   if (error) throw error;
 
-  if (data?.role === "admin" || data?.role === "superadmin") return data.role;
+  if (data?.role === "admin" || data?.role === "superadmin" || data?.role === "bpd") {
+    return data.role;
+  }
   return "user";
+}
+
+export async function fetchBpdMemberProfile(): Promise<BpdMemberProfile> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk dengan akun anggota BPD.");
+
+  const { data, error } = await supabase
+    .from("user_roles")
+    .select("user_id,bpd_member_name,bpd_member_village,role")
+    .eq("user_id", userData.user.id)
+    .maybeSingle();
+  if (error) throw error;
+  if (
+    data?.role !== "bpd" ||
+    typeof data.bpd_member_name !== "string" ||
+    typeof data.bpd_member_village !== "string"
+  ) {
+    throw new Error("Akun ini belum ditautkan ke anggota BPD.");
+  }
+
+  return {
+    user_id: data.user_id,
+    bpd_member_name: data.bpd_member_name,
+    bpd_member_village: data.bpd_member_village,
+  };
 }
 
 export async function fetchAnnouncements(): Promise<Announcement[]> {
@@ -649,4 +711,95 @@ export async function submitAttendanceAction(action: AttendanceAction): Promise<
 
   const { error } = await supabase.rpc("record_attendance", { p_action: action });
   if (error) throw error;
+}
+
+export async function uploadBpdActivityDocument(file: File): Promise<string> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const extension = bpdActivityDocumentTypes[file.type];
+  if (!extension) {
+    throw new Error("Dokumentasi kegiatan harus berupa PDF, JPG, PNG, atau WebP.");
+  }
+  if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+    throw new Error("Ukuran dokumentasi harus lebih dari 0 dan maksimal 5 MB.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk dengan akun anggota BPD.");
+
+  const path = `${userData.user.id}/${createStorageObjectId()}.${extension}`;
+  const { error } = await supabase.storage
+    .from(bpdActivityDocumentBucket)
+    .upload(path, file, {
+      cacheControl: "3600",
+      contentType: file.type,
+      upsert: false,
+    });
+  if (error) throw error;
+  return path;
+}
+
+export async function deleteBpdActivityDocument(path: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user || !path.startsWith(`${userData.user.id}/`)) {
+    throw new Error("Lokasi dokumentasi kegiatan BPD tidak valid.");
+  }
+
+  const { error } = await supabase.storage
+    .from(bpdActivityDocumentBucket)
+    .remove([path]);
+  if (error) throw error;
+}
+
+export async function createBpdActivity(
+  activity: NewBpdActivity,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk dengan akun anggota BPD.");
+
+  const { error } = await supabase
+    .from("bpd_activities")
+    .insert({ ...activity, submitted_by: userData.user.id });
+  if (error) throw error;
+}
+
+export async function fetchBpdActivities(): Promise<BpdActivity[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("bpd_activities")
+    .select(bpdActivityFields)
+    .order("activity_date", { ascending: false })
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+
+  return Promise.all(
+    (data ?? []).map(async (activity) => {
+      if (!activity.document_path) {
+        return { ...activity, document_url: null };
+      }
+
+      const { data: document, error: documentError } = await supabase.storage
+        .from(bpdActivityDocumentBucket)
+        .createSignedUrl(activity.document_path, 600);
+      if (documentError) throw documentError;
+
+      return { ...activity, document_url: document.signedUrl };
+    }),
+  );
 }

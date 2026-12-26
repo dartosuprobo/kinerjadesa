@@ -71,6 +71,10 @@ Deno.serve(async (request: Request) => {
 
   const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
   const fullName = typeof input.fullName === "string" ? input.fullName.trim() : "";
+  const bpdMemberName =
+    typeof input.bpdMemberName === "string" ? input.bpdMemberName.trim() : "";
+  const bpdMemberVillage =
+    typeof input.bpdMemberVillage === "string" ? input.bpdMemberVillage.trim() : "";
   const role = input.role;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return jsonResponse({ error: "Alamat email tidak valid." }, 400, headers);
@@ -78,8 +82,14 @@ Deno.serve(async (request: Request) => {
   if (!fullName || fullName.length > 100) {
     return jsonResponse({ error: "Nama wajib diisi dan maksimal 100 karakter." }, 400, headers);
   }
-  if (role !== "user" && role !== "admin" && role !== "superadmin") {
+  if (role !== "user" && role !== "admin" && role !== "superadmin" && role !== "bpd") {
     return jsonResponse({ error: "Peran akun tidak valid." }, 400, headers);
+  }
+  if (
+    role === "bpd" &&
+    (!bpdMemberName || bpdMemberName.length > 150 || !bpdMemberVillage || bpdMemberVillage.length > 100)
+  ) {
+    return jsonResponse({ error: "Pilih anggota BPD yang akan ditautkan ke akun ini." }, 400, headers);
   }
 
   try {
@@ -109,6 +119,27 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "Hanya superadmin yang dapat menambahkan pengguna." }, 403, headers);
     }
 
+    if (role === "bpd") {
+      const { data: assignedMember, error: assignmentLookupError } = await adminClient
+        .from("user_roles")
+        .select("user_id")
+        .eq("role", "bpd")
+        .eq("bpd_member_name", bpdMemberName)
+        .eq("bpd_member_village", bpdMemberVillage)
+        .maybeSingle();
+      if (assignmentLookupError) {
+        console.error("Unable to check BPD member assignment:", assignmentLookupError);
+        return jsonResponse({ error: "Penautan anggota BPD tidak dapat diverifikasi." }, 500, headers);
+      }
+      if (assignedMember) {
+        return jsonResponse(
+          { error: "Anggota BPD tersebut sudah ditautkan ke akun lain." },
+          409,
+          headers,
+        );
+      }
+    }
+
     const { data: invitation, error: inviteError } =
       await adminClient.auth.admin.inviteUserByEmail(email, {
         data: { full_name: fullName },
@@ -124,13 +155,34 @@ Deno.serve(async (request: Request) => {
     const { error: updateRoleError } = await adminClient
       .from("user_roles")
       .upsert(
-        { user_id: invitation.user.id, role },
+        {
+          user_id: invitation.user.id,
+          role,
+          bpd_member_name: role === "bpd" ? bpdMemberName : null,
+          bpd_member_village: role === "bpd" ? bpdMemberVillage : null,
+        },
         { onConflict: "user_id" },
       );
     if (updateRoleError) {
       console.error("Invitation sent, but role assignment failed:", updateRoleError);
+      const { error: cleanupError } = await adminClient.auth.admin.deleteUser(invitation.user.id);
+      if (cleanupError) {
+        console.error("Unable to cancel invitation after role assignment failed:", cleanupError);
+        return jsonResponse(
+          { error: "Undangan terkirim, tetapi peran gagal disimpan dan undangan tidak dapat dibatalkan." },
+          500,
+          headers,
+        );
+      }
+      if (updateRoleError.code === "23505") {
+        return jsonResponse(
+          { error: "Anggota BPD tersebut sudah ditautkan ke akun lain. Undangan dibatalkan." },
+          409,
+          headers,
+        );
+      }
       return jsonResponse(
-        { error: "Undangan terkirim, tetapi peran gagal disimpan. Periksa user_roles di Supabase." },
+        { error: "Peran akun gagal disimpan. Undangan dibatalkan; periksa user_roles di Supabase." },
         500,
         headers,
       );
