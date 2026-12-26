@@ -294,6 +294,21 @@ h1, h2, h3, p { margin-top: 0; }
 .shift-live { position: absolute; top: 6px; right: 6px; color: #c8dfc7; font-size: 5px; letter-spacing: .35px; }
 .shift-arrow { position: absolute; top: 14px; right: 15px; z-index: 2; display: none; place-items: center; width: 28px; height: 28px; border: 1px solid #ffffff30; border-radius: 50%; color: #efe8d6; background: #ffffff0d; }
 .shift-empty { grid-column: 1 / -1; color: #d3ddd2; font-size: 10px; }
+.poskamling-welcome { background: linear-gradient(110deg, #334d40, #5c7667); }
+.poskamling-directory { padding: 18px; }
+.poskamling-date-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 13px; color: #52665a; font-size: 10px; font-weight: 700; }
+.poskamling-date-filter input { height: 34px; padding: 0 9px; border: 1px solid #e1e9e3; border-radius: 8px; color: #31483a; background: #fff; font: 400 10px "DM Sans", sans-serif; }
+.poskamling-date-filter button { padding: 6px 9px; border: 1px solid #e1e9e3; border-radius: 7px; color: #55735e; background: #fff; font-size: 9px; font-weight: 600; }
+.poskamling-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.poskamling-card { display: flex; align-items: flex-start; gap: 11px; min-width: 0; padding: 13px; border: 1px solid #e9eeea; border-radius: 10px; background: #fff; }
+.poskamling-date { width: 42px; height: 47px; display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; justify-content: center; border-radius: 8px; color: #4c795a; background: #edf5ef; }
+.poskamling-date strong { font: 700 16px/1.1 var(--serif); }
+.poskamling-date span { margin-top: 3px; font-size: 8px; }
+.poskamling-card-copy { min-width: 0; flex: 1; }
+.poskamling-card-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; color: #718277; font-size: 8px; }
+.poskamling-card-meta span { display: inline-flex; align-items: center; gap: 4px; }
+.poskamling-card-copy h3 { margin: 8px 0 4px; color: #35463b; font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+.poskamling-card-copy p { margin: 0; color: #96a199; font-size: 8px; }
 .page-footer { display: flex; justify-content: space-between; padding: 18px 2px 0; color: #a2ada5; font-size: 8px; }
 .footer-status { display: flex; align-items: center; gap: 5px; }
 .footer-status span { width: 5px; height: 5px; background: #73a681; border-radius: 50%; }
@@ -410,6 +425,7 @@ h1, h2, h3, p { margin-top: 0; }
   .quick-menu-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .shift-banner { grid-template-columns: .8fr 2fr; gap: 12px; padding: 17px; }
   .shift-slot { padding: 7px 6px; }
+  .poskamling-list { grid-template-columns: 1fr; }
 }
 @media (max-width: 900px) {
   .sidebar { width: 70px; padding: 22px 10px 12px; align-items: center; }
@@ -608,5 +624,10 @@ h1, h2, h3, p { margin-top: 0; }
   .announcement-confirm { align-items: flex-start; flex-direction: column; padding: 13px; }
   .announcement-confirm-actions { width: 100%; }
   .announcement-confirm-actions button { flex: 1; }
+  .poskamling-directory { padding: 13px; }
+  .poskamling-date-filter { align-items: flex-start; flex-direction: column; }
+  .poskamling-date-filter input { width: 100%; }
+  .poskamling-card { flex-wrap: wrap; padding: 10px; }
+  .poskamling-card .announcement-item-actions { width: 100%; justify-content: flex-end; }
   .login-dialog { padding: 27px 22px 22px; border-radius: 17px; }
 }

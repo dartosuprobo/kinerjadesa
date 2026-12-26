@@ -51,6 +51,8 @@ Superadmin dapat mengundang akun dengan peran **Anggota BPD** dan menautkannya k
 
 Superadmin juga dapat mengundang akun dengan peran **Aparatur** dan menautkannya ke satu aparatur pada direktori. Aparatur dapat mengirim kegiatan kinerja dengan tanggal, uraian, dan dokumentasi PDF/JPG/PNG/WebP maksimal 5 MB. Laporan dan dokumentasi aparatur hanya dapat dibaca admin/superadmin.
 
+Fitur Poskamling menyediakan jadwal piket ronda malam yang dapat dibaca publik. Admin dan superadmin dapat menambah, mengubah, dan menghapus jadwal berdasarkan tanggal, jam, wilayah, serta nama petugas. Jalankan ulang `supabase/schema.sql` agar hak tulis jadwal tersedia.
+
 ## Build produksi
 
 ```bash

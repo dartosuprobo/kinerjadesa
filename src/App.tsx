@@ -40,11 +40,13 @@ import {
   createAparaturActivity,
   createBpdActivity,
   createAnnouncement,
+  createPoskamlingShift,
   createUmkmProduct,
   createVillageNews,
   deleteBpdActivityDocument,
   deleteAparaturActivityDocument,
   deleteAnnouncement,
+  deletePoskamlingShift,
   deleteAnnouncementFile,
   deleteAnnouncementImage,
   deleteUmkmProduct,
@@ -58,6 +60,7 @@ import {
   fetchBpdMemberProfile,
   fetchAnnouncements,
   fetchDashboardData,
+  fetchPoskamlingShifts,
   fetchUmkmProducts,
   fetchVillageNews,
   fetchUserRole,
@@ -72,6 +75,7 @@ import {
   uploadAnnouncementFile,
   uploadAnnouncementImage,
   updateAnnouncement,
+  updatePoskamlingShift,
   updateUmkmProduct,
   updateVillageNews,
   type Announcement,
@@ -83,10 +87,12 @@ import {
   type BpdMemberProfile,
   type DashboardData,
   type NewAnnouncement,
+  type NewPoskamlingShift,
   type NewVillageNews,
   type NewUmkmProduct,
   type UserRole,
   type UmkmProduct,
+  type PoskamlingShift,
   type VillageNews,
 } from "./data";
 import { aparaturRecords } from "./aparaturData";
@@ -427,6 +433,11 @@ function App() {
             <UserManagement onBack={() => chooseModule("Beranda")} />
           ) : activeModule === "UMKM" ? (
             <UmkmManager
+              canManage={authRole === "admin" || authRole === "superadmin"}
+              onBack={() => chooseModule("Beranda")}
+            />
+          ) : activeModule === "Poskamling" ? (
+            <PoskamlingManager
               canManage={authRole === "admin" || authRole === "superadmin"}
               onBack={() => chooseModule("Beranda")}
             />
@@ -915,7 +926,13 @@ function Dashboard({
           ))}
           {!loading && data.shifts.length === 0 && <div className="shift-empty">Belum ada jadwal piket malam ini.</div>}
         </div>
-        <button className="shift-arrow" aria-label="Lihat jadwal piket"><ArrowRight size={18} /></button>
+        <button
+          className="shift-arrow"
+          aria-label="Lihat jadwal piket"
+          onClick={() => onChooseModule("Poskamling")}
+        >
+          <ArrowRight size={18} />
+        </button>
       </section>
 
       {selectedAnnouncement && (
@@ -3112,6 +3129,296 @@ function BpdActivityReview() {
         <EmptyState label="Belum ada laporan kegiatan kinerja BPD." />
       )}
     </section>
+  );
+}
+
+function PoskamlingManager({
+  canManage,
+  onBack,
+}: {
+  canManage: boolean;
+  onBack: () => void;
+}) {
+  const [shifts, setShifts] = useState<PoskamlingShift[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [editingShift, setEditingShift] = useState<PoskamlingShift | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<PoskamlingShift | null>(null);
+  const [selectedDate, setSelectedDate] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setErrorMessage("");
+    fetchPoskamlingShifts()
+      .then((items) => {
+        if (active) setShifts(items);
+      })
+      .catch((error: unknown) => {
+        if (active) setErrorMessage(`Jadwal Poskamling gagal dimuat: ${getErrorMessage(error)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const members = String(formData.get("members") ?? "")
+      .split(/[,\n]+/)
+      .map((member) => member.trim())
+      .filter(Boolean);
+    const shift: NewPoskamlingShift = {
+      date: String(formData.get("date") ?? ""),
+      shift_time: String(formData.get("shift_time") ?? "").trim(),
+      neighborhood: String(formData.get("neighborhood") ?? "").trim(),
+      members,
+    };
+
+    if (!shift.date || !shift.shift_time || !shift.neighborhood || members.length === 0) {
+      setErrorMessage("Tanggal, jam piket, wilayah, dan anggota wajib diisi.");
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      if (editingShift) {
+        await updatePoskamlingShift(editingShift.id, shift);
+      } else {
+        await createPoskamlingShift(shift);
+      }
+      form.reset();
+      setEditingShift(null);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage(editingShift ? "Jadwal Poskamling berhasil diperbarui." : "Jadwal Poskamling berhasil ditambahkan.");
+    } catch (error: unknown) {
+      setErrorMessage(`Jadwal Poskamling gagal disimpan: ${getErrorMessage(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      const deleted = deleteTarget;
+      await deletePoskamlingShift(deleted.id);
+      setDeleteTarget(null);
+      if (editingShift?.id === deleted.id) setEditingShift(null);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage("Jadwal Poskamling berhasil dihapus.");
+    } catch (error: unknown) {
+      setErrorMessage(`Jadwal Poskamling gagal dihapus: ${getErrorMessage(error)}`);
+      setDeleteTarget(null);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const visibleShifts = selectedDate
+    ? shifts.filter((shift) => shift.date === selectedDate)
+    : shifts;
+
+  return (
+    <div className="announcement-manager poskamling-page">
+      <div className="module-breadcrumb">
+        <button type="button" onClick={onBack}>Beranda</button>
+        <ChevronRight size={14} />
+        <strong>Poskamling</strong>
+      </div>
+      <section className="module-welcome poskamling-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">JADWAL KEAMANAN LINGKUNGAN</span>
+          <h1>Poskamling Kecamatan Senori</h1>
+          <p>Jadwal piket ronda malam dan petugas keamanan lingkungan.</p>
+          <div className="module-date"><Moon size={15} /> Jadwal resmi warga dan perangkat desa</div>
+        </div>
+        <div className="module-art"><span><Shield size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      {canManage ? (
+        <section className="announcement-editor">
+          <div className="announcement-editor-heading">
+            <span className="module-info-icon"><Shield size={17} /></span>
+            <div>
+              <h2>{editingShift ? "Ubah jadwal piket" : "Tambah jadwal piket"}</h2>
+              <p>Jadwal yang disimpan akan tampil kepada pengunjung.</p>
+            </div>
+          </div>
+          <form
+            className="announcement-form"
+            key={editingShift?.id ?? "new"}
+            onSubmit={handleSubmit}
+          >
+            <div className="announcement-fields-row">
+              <label className="announcement-field">
+                <span>Tanggal piket</span>
+                <input
+                  name="date"
+                  type="date"
+                  defaultValue={editingShift?.date ?? getJakartaDateString()}
+                  required
+                />
+              </label>
+              <label className="announcement-field">
+                <span>Jam piket</span>
+                <input
+                  name="shift_time"
+                  type="text"
+                  maxLength={50}
+                  defaultValue={editingShift?.shift_time ?? ""}
+                  placeholder="Contoh: 20.00 - 22.00"
+                  required
+                />
+              </label>
+            </div>
+            <label className="announcement-field">
+              <span>Wilayah / RT / RW</span>
+              <input
+                name="neighborhood"
+                type="text"
+                maxLength={100}
+                defaultValue={editingShift?.neighborhood ?? ""}
+                placeholder="Contoh: RT 01 RW 02"
+                required
+              />
+            </label>
+            <label className="announcement-field">
+              <span>Nama petugas</span>
+              <textarea
+                name="members"
+                rows={3}
+                defaultValue={editingShift?.members.join(", ") ?? ""}
+                placeholder="Pisahkan nama dengan koma atau baris baru"
+                required
+              />
+              <small className="announcement-hint">Contoh: Ahmad, Budi, Candra</small>
+            </label>
+            {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+            {successMessage && <div className="announcement-success" role="status">{successMessage}</div>}
+            <div className="announcement-form-actions">
+              {editingShift && (
+                <button
+                  className="announcement-cancel-edit"
+                  type="button"
+                  onClick={() => {
+                    setEditingShift(null);
+                    setErrorMessage("");
+                    setSuccessMessage("");
+                  }}
+                >
+                  Batal mengubah
+                </button>
+              )}
+              <button className="announcement-submit" type="submit" disabled={saving}>
+                {saving ? "Menyimpan..." : editingShift ? "Simpan perubahan" : "Tambah jadwal"}
+                {!saving && <ArrowRight size={16} />}
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : (
+        <div className="announcement-readonly">
+          <ShieldCheck size={17} />
+          <span>Masuk dengan akun admin untuk mengelola jadwal Poskamling.</span>
+        </div>
+      )}
+
+      <section className="section-block poskamling-directory">
+        <div className="section-heading">
+          <div>
+            <span className="section-eyebrow">JADWAL PIKET</span>
+            <h2>Daftar jadwal Poskamling</h2>
+          </div>
+          <span className="aparatur-result-count">{visibleShifts.length} jadwal</span>
+        </div>
+        <label className="poskamling-date-filter">
+          <span>Filter tanggal</span>
+          <input
+            type="date"
+            value={selectedDate}
+            onChange={(event) => setSelectedDate(event.target.value)}
+          />
+          {selectedDate && (
+            <button type="button" onClick={() => setSelectedDate("")}>Tampilkan semua</button>
+          )}
+        </label>
+
+        {errorMessage && !canManage && (
+          <div className="login-message" role="alert">{errorMessage}</div>
+        )}
+        {loading ? (
+          <div className="loading-line">Memuat jadwal Poskamling...</div>
+        ) : visibleShifts.length > 0 ? (
+          <div className="poskamling-list">
+            {visibleShifts.map((shift) => (
+              <article className="poskamling-card" key={shift.id}>
+                <div className="poskamling-date">
+                  <strong>{new Date(`${shift.date}T00:00:00`).getDate()}</strong>
+                  <span>{new Intl.DateTimeFormat("id-ID", { month: "short" }).format(new Date(`${shift.date}T00:00:00`))}</span>
+                </div>
+                <div className="poskamling-card-copy">
+                  <div className="poskamling-card-meta">
+                    <span><Clock3 size={13} /> {shift.shift_time}</span>
+                    <span><MapPin size={13} /> {shift.neighborhood}</span>
+                  </div>
+                  <h3>{shift.members.join(" · ")}</h3>
+                  <p>{formatDate(shift.date)}</p>
+                </div>
+                {canManage && (
+                  <div className="announcement-item-actions">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingShift(shift);
+                        setErrorMessage("");
+                        setSuccessMessage("");
+                      }}
+                    >
+                      Ubah
+                    </button>
+                    <button type="button" className="danger" onClick={() => setDeleteTarget(shift)}>
+                      Hapus
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <EmptyState label="Belum ada jadwal Poskamling untuk tanggal ini." />
+        )}
+      </section>
+
+      {deleteTarget && (
+        <div className="announcement-confirm" role="alertdialog" aria-labelledby="delete-poskamling-title">
+          <div>
+            <h2 id="delete-poskamling-title">Hapus jadwal Poskamling?</h2>
+            <p>Jadwal {deleteTarget.neighborhood} pada {formatDate(deleteTarget.date)} akan dihapus.</p>
+          </div>
+          <div className="announcement-confirm-actions">
+            <button type="button" onClick={() => setDeleteTarget(null)} disabled={saving}>Batal</button>
+            <button type="button" className="danger" onClick={handleDelete} disabled={saving}>
+              {saving ? "Menghapus..." : "Hapus"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

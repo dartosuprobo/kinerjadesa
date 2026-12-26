@@ -248,6 +248,9 @@ drop policy if exists "Admins can delete village news" on public.village_news;
 drop policy if exists "Admins can create UMKM products" on public.umkm_products;
 drop policy if exists "Admins can update UMKM products" on public.umkm_products;
 drop policy if exists "Admins can delete UMKM products" on public.umkm_products;
+drop policy if exists "Admins can create Poskamling shifts" on public.poskamling_shifts;
+drop policy if exists "Admins can update Poskamling shifts" on public.poskamling_shifts;
+drop policy if exists "Admins can delete Poskamling shifts" on public.poskamling_shifts;
 drop policy if exists "Users can read their own attendance" on public.attendance_records;
 drop policy if exists "Admins can read BPD activities" on public.bpd_activities;
 drop policy if exists "BPD members can submit activities" on public.bpd_activities;
@@ -394,6 +397,16 @@ create policy "Admins can update UMKM products"
   with check ((select public.is_announcement_editor()));
 create policy "Admins can delete UMKM products"
   on public.umkm_products for delete to authenticated
+  using ((select public.is_announcement_editor()));
+create policy "Admins can create Poskamling shifts"
+  on public.poskamling_shifts for insert to authenticated
+  with check ((select public.is_announcement_editor()));
+create policy "Admins can update Poskamling shifts"
+  on public.poskamling_shifts for update to authenticated
+  using ((select public.is_announcement_editor()))
+  with check ((select public.is_announcement_editor()));
+create policy "Admins can delete Poskamling shifts"
+  on public.poskamling_shifts for delete to authenticated
   using ((select public.is_announcement_editor()));
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -743,5 +756,6 @@ grant select, insert on table public.aparatur_activities to authenticated;
 grant insert, update, delete on table public.announcements to authenticated;
 grant insert, update, delete on table public.village_news to authenticated;
 grant insert, update, delete on table public.umkm_products to authenticated;
+grant insert, update, delete on table public.poskamling_shifts to authenticated;
 
 notify pgrst, 'reload schema';

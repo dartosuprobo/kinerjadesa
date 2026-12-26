@@ -142,6 +142,11 @@ export type PoskamlingShift = {
   members: string[];
 };
 
+export type NewPoskamlingShift = Pick<
+  PoskamlingShift,
+  "date" | "shift_time" | "neighborhood" | "members"
+>;
+
 export type Village = {
   id: string;
   code: string;
@@ -205,6 +210,7 @@ const villageNewsImageBucket = "village-news-images";
 const villageNewsFields = "id,title,excerpt,body,category,published_at,read_time,image_url,image_path";
 const umkmProductImageBucket = "umkm-product-images";
 const umkmProductFields = "id,name,description,category,price,seller_name,seller_whatsapp,seller_address,image_url,image_path";
+const poskamlingShiftFields = "id,date,shift_time,neighborhood,members";
 const bpdActivityDocumentBucket = "bpd-activity-documents";
 const bpdActivityFields = "id,submitted_by,member_name,village,activity_name,activity_date,description,document_path,created_at";
 const bpdActivityDocumentTypes: Record<string, string> = {
@@ -761,6 +767,68 @@ export async function fetchAttendanceRecords(): Promise<AttendanceRecord[]> {
     .limit(14);
   if (error) throw error;
   return data ?? [];
+}
+
+export async function fetchPoskamlingShifts(): Promise<PoskamlingShift[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("poskamling_shifts")
+    .select(poskamlingShiftFields)
+    .order("date", { ascending: true })
+    .order("shift_time", { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function createPoskamlingShift(
+  shift: NewPoskamlingShift,
+): Promise<PoskamlingShift> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("poskamling_shifts")
+    .insert({ ...shift, village_id: null })
+    .select(poskamlingShiftFields)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updatePoskamlingShift(
+  id: string,
+  shift: NewPoskamlingShift,
+): Promise<PoskamlingShift> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("poskamling_shifts")
+    .update(shift)
+    .eq("id", id)
+    .select(poskamlingShiftFields)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deletePoskamlingShift(id: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { error } = await supabase
+    .from("poskamling_shifts")
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .single();
+  if (error) throw error;
 }
 
 export async function submitAttendanceAction(action: AttendanceAction): Promise<void> {
