@@ -67,6 +67,7 @@ export type PosyanduSpmIndicator = {
   achieved?: number;
   subject_data?: string;
   measurement_result?: string;
+  activities?: string;
   follow_up?: string;
   note?: string;
 };
@@ -75,6 +76,10 @@ export type NewPosyanduRecord = {
   subdistrict: string;
   village: string;
   pos_name: string;
+  rw: string;
+  rt: string;
+  male_residents: number;
+  female_residents: number;
   reporting_month: string;
   ilp_status: "Aktif" | "Tidak Aktif";
   ilp_note: string;
@@ -279,7 +284,7 @@ const bpdActivityDocumentTypes: Record<string, string> = {
 const aparaturActivityDocumentBucket = "aparatur-activity-documents";
 const aparaturActivityFields = "id,submitted_by,member_name,village,activity_name,activity_date,description,document_path,created_at";
 const posyanduRecordFields =
-  "id,submitted_by,subdistrict,village,pos_name,reporting_month,ilp_status,ilp_note,spm_indicators,created_at";
+  "id,submitted_by,subdistrict,village,pos_name,rw,rt,male_residents,female_residents,reporting_month,ilp_status,ilp_note,spm_indicators,created_at";
 const announcementImageTypes: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",

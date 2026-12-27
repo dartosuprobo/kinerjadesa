@@ -13,6 +13,10 @@ create table if not exists public.posyandu_records (
   subdistrict text not null check (length(pg_catalog.btrim(subdistrict)) > 0),
   village text not null check (length(pg_catalog.btrim(village)) > 0),
   pos_name text not null check (length(pg_catalog.btrim(pos_name)) > 0),
+  rw text not null default '',
+  rt text not null default '',
+  male_residents integer not null default 0 check (male_residents >= 0),
+  female_residents integer not null default 0 check (female_residents >= 0),
   reporting_month date not null,
   ilp_status text not null default 'Aktif'
     check (ilp_status in ('Aktif', 'Tidak Aktif')),
@@ -158,6 +162,25 @@ create table if not exists public.attendance_records (
   unique (user_id, work_date),
   check (check_out is null or check_out >= check_in)
 );
+
+alter table public.posyandu_records
+  add column if not exists rw text not null default '';
+alter table public.posyandu_records
+  add column if not exists rt text not null default '';
+alter table public.posyandu_records
+  add column if not exists male_residents integer not null default 0;
+alter table public.posyandu_records
+  add column if not exists female_residents integer not null default 0;
+alter table public.posyandu_records
+  drop constraint if exists posyandu_records_male_residents_check;
+alter table public.posyandu_records
+  add constraint posyandu_records_male_residents_check
+  check (male_residents >= 0);
+alter table public.posyandu_records
+  drop constraint if exists posyandu_records_female_residents_check;
+alter table public.posyandu_records
+  add constraint posyandu_records_female_residents_check
+  check (female_residents >= 0);
 
 alter table public.attendance_records
   add column if not exists check_in_latitude double precision;

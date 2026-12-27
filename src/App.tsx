@@ -135,6 +135,15 @@ const posyanduSpmLabels = [
   "Sosial",
 ] as const;
 
+const posyanduSpmDataHints = [
+  "Jumlah anak mengikuti pendidikan",
+  "Jumlah target kunjungan ke Posga",
+  "Data wilayah, air bersih, dan sanitasi",
+  "Data perumahan dan kondisi tempat tinggal",
+  "Data ketertiban dan linmas",
+  "Data sosial dan kegiatan UMKM",
+] as const;
+
 function getPosyanduSpmStatus(indicator: PosyanduRecord["spm_indicators"][number]) {
   return indicator.readiness_status ??
     ((indicator.achieved ?? 0) > 0 ? "Siap" : "Belum Siap");
@@ -4022,6 +4031,9 @@ function PosyanduManager({
   const [editingRecord, setEditingRecord] = useState<PosyanduRecord | null>(null);
   const [selectedSubdistrict, setSelectedSubdistrict] = useState("");
   const [selectedVillage, setSelectedVillage] = useState("");
+  const [recapPosyandu, setRecapPosyandu] = useState("");
+  const [recapMonth, setRecapMonth] = useState("");
+  const [recapYear, setRecapYear] = useState("");
   const currentMonth = [
     new Date().getFullYear(),
     String(new Date().getMonth() + 1).padStart(2, "0"),
@@ -4063,6 +4075,7 @@ function PosyanduManager({
       achieved: String(formData.get(`spm_status_${index}`) ?? "") === "Siap" ? 1 : 0,
       subject_data: String(formData.get(`spm_subject_data_${index}`) ?? "").trim(),
       measurement_result: String(formData.get(`spm_measurement_result_${index}`) ?? "").trim(),
+      activities: String(formData.get(`spm_activities_${index}`) ?? "").trim(),
       follow_up: String(formData.get(`spm_follow_up_${index}`) ?? "").trim(),
       note: String(formData.get(`spm_note_${index}`) ?? "").trim(),
     }));
@@ -4087,6 +4100,10 @@ function PosyanduManager({
       subdistrict: selectedSubdistrict,
       village: selectedVillage,
       pos_name: String(formData.get("pos_name") ?? "").trim(),
+      rw: String(formData.get("rw") ?? "").trim(),
+      rt: String(formData.get("rt") ?? "").trim(),
+      male_residents: Number(formData.get("male_residents")),
+      female_residents: Number(formData.get("female_residents")),
       reporting_month: `${reportingMonth}-01`,
       ilp_status: String(formData.get("ilp_status") ?? "") === "Tidak Aktif"
         ? "Tidak Aktif"
@@ -4095,8 +4112,16 @@ function PosyanduManager({
       spm_indicators: spmIndicators,
     };
 
-    if (!record.pos_name) {
-      setErrorMessage("Nama Pos Posyandu wajib diisi.");
+    if (
+      !record.pos_name ||
+      !record.rw ||
+      !record.rt ||
+      !Number.isFinite(record.male_residents) ||
+      !Number.isFinite(record.female_residents) ||
+      record.male_residents < 0 ||
+      record.female_residents < 0
+    ) {
+      setErrorMessage("Nama Pos, RW, RT, dan jumlah penduduk wajib diisi.");
       return;
     }
 
@@ -4153,6 +4178,64 @@ function PosyanduManager({
     setEditingRecord(null);
     setSelectedSubdistrict("");
     setSelectedVillage("");
+  }
+
+  const recapPosyanduOptions = Array.from(
+    new Set(records.map((record) => record.pos_name)),
+  ).sort((left, right) => left.localeCompare(right, "id"));
+  const recapYearOptions = Array.from(
+    new Set(records.map((record) => record.reporting_month.slice(0, 4))),
+  ).sort((left, right) => right.localeCompare(left));
+  const filteredRecapRecords = records.filter((record) => {
+    const period = record.reporting_month.slice(0, 7);
+    return (
+      (!recapPosyandu || record.pos_name === recapPosyandu) &&
+      (!recapMonth || period.slice(5, 7) === recapMonth) &&
+      (!recapYear || period.slice(0, 4) === recapYear)
+    );
+  });
+
+  function downloadRecap() {
+    if (filteredRecapRecords.length === 0) {
+      setErrorMessage("Tidak ada data rekap sesuai filter.");
+      return;
+    }
+
+    const headers = [
+      "Kecamatan",
+      "Desa",
+      "Posyandu",
+      "RW",
+      "RT",
+      "Periode",
+      "Laki-laki",
+      "Perempuan",
+      "ILP",
+      ...posyanduSpmLabels,
+    ];
+    const rows = filteredRecapRecords.map((record) => [
+      record.subdistrict,
+      record.village,
+      record.pos_name,
+      record.rw,
+      record.rt,
+      record.reporting_month.slice(0, 7),
+      record.male_residents,
+      record.female_residents,
+      record.ilp_status,
+      ...record.spm_indicators.map((indicator) => getPosyanduSpmStatus(indicator)),
+    ]);
+    const csv = [headers, ...rows]
+      .map((row) => row.map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`).join(","))
+      .join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8;" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `rekap-posyandu-${recapYear || "semua"}-${recapMonth || "semua"}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setErrorMessage("");
+    setSuccessMessage("Rekap Posyandu berhasil diunduh.");
   }
 
   return (
@@ -4227,11 +4310,62 @@ function PosyanduManager({
                 />
               </label>
               <label className="announcement-field">
+                <span>RW</span>
+                <input
+                  name="rw"
+                  type="text"
+                  maxLength={20}
+                  defaultValue={editingRecord?.rw ?? ""}
+                  placeholder="Contoh: 01"
+                  required
+                />
+              </label>
+              <label className="announcement-field">
+                <span>RT</span>
+                <input
+                  name="rt"
+                  type="text"
+                  maxLength={20}
+                  defaultValue={editingRecord?.rt ?? ""}
+                  placeholder="Contoh: 02"
+                  required
+                />
+              </label>
+              <label className="announcement-field">
                 <span>Periode laporan</span>
                 <input
                   name="reporting_month"
                   type="month"
                   defaultValue={editingRecord?.reporting_month.slice(0, 7) ?? currentMonth}
+                  required
+                />
+              </label>
+            </div>
+
+            <div className="posyandu-section-heading">
+              <span>Data demografi wilayah</span>
+              <small>Jumlah penduduk laki-laki dan perempuan pada wilayah laporan.</small>
+            </div>
+            <div className="posyandu-demography-grid">
+              <label className="announcement-field">
+                <span>Jumlah penduduk laki-laki</span>
+                <input
+                  name="male_residents"
+                  type="number"
+                  min="0"
+                  step="1"
+                  defaultValue={editingRecord?.male_residents ?? 0}
+                  required
+                />
+              </label>
+              <label className="announcement-field">
+                <span>Jumlah penduduk perempuan</span>
+                <input
+                  name="female_residents"
+                  type="number"
+                  min="0"
+                  step="1"
+                  defaultValue={editingRecord?.female_residents ?? 0}
                   required
                 />
               </label>
@@ -4290,7 +4424,7 @@ function PosyanduManager({
                       </select>
                     </label>
                     <label className="announcement-field posyandu-spm-wide">
-                      <span>Data sasaran / data balita</span>
+                      <span>{posyanduSpmDataHints[index]}</span>
                       <textarea
                         name={`spm_subject_data_${index}`}
                         rows={2}
@@ -4309,6 +4443,16 @@ function PosyanduManager({
                         defaultValue={indicator?.measurement_result ?? ""}
                         placeholder="Contoh: berat badan, tinggi badan, lingkar kepala, tekanan darah..."
                         required
+                      />
+                    </label>
+                    <label className="announcement-field posyandu-spm-wide">
+                      <span>Kegiatan yang telah dilaksanakan</span>
+                      <textarea
+                        name={`spm_activities_${index}`}
+                        rows={2}
+                        maxLength={1000}
+                        defaultValue={indicator?.activities ?? ""}
+                        placeholder="Contoh: penyuluhan, kunjungan, pemeriksaan, atau kegiatan lapangan..."
                       />
                     </label>
                     <label className="announcement-field posyandu-spm-wide">
@@ -4359,27 +4503,99 @@ function PosyanduManager({
             <span className="section-eyebrow">DATA TERKUMPUL</span>
             <h2>Rekap Posyandu</h2>
           </div>
-          <button
-            className="text-action"
-            type="button"
-            onClick={() => setRefreshKey((current) => current + 1)}
-            disabled={loading}
-          >
-            Muat ulang
-          </button>
+          <div className="posyandu-recap-actions">
+            <button
+              className="text-action"
+              type="button"
+              onClick={() => setRefreshKey((current) => current + 1)}
+              disabled={loading}
+            >
+              Muat ulang
+            </button>
+            <button
+              className="posyandu-download"
+              type="button"
+              onClick={downloadRecap}
+              disabled={loading}
+            >
+              <Download size={14} /> Unduh ringkasan
+            </button>
+          </div>
+        </div>
+        <div className="posyandu-recap-controls">
+          <label className="announcement-field">
+            <span>Nama Posyandu</span>
+            <select value={recapPosyandu} onChange={(event) => setRecapPosyandu(event.target.value)}>
+              <option value="">Semua Posyandu</option>
+              {recapPosyanduOptions.map((name) => (
+                <option value={name} key={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="announcement-field">
+            <span>Bulan</span>
+            <select value={recapMonth} onChange={(event) => setRecapMonth(event.target.value)}>
+              <option value="">Semua Bulan</option>
+              {Array.from({ length: 12 }, (_, index) => (
+                <option value={String(index + 1).padStart(2, "0")} key={index}>
+                  {new Intl.DateTimeFormat("id-ID", { month: "long" }).format(new Date(2026, index, 1))}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="announcement-field">
+            <span>Tahun</span>
+            <select value={recapYear} onChange={(event) => setRecapYear(event.target.value)}>
+              <option value="">Semua Tahun</option>
+              {recapYearOptions.map((year) => (
+                <option value={year} key={year}>{year}</option>
+              ))}
+            </select>
+          </label>
         </div>
         {!canManage && errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
         {loading ? (
           <div className="loading-line">Memuat data Posyandu...</div>
-        ) : records.length > 0 ? (
+        ) : filteredRecapRecords.length > 0 ? (
           <div className="posyandu-record-list">
-            {records.map((record) => (
+            <div className="posyandu-recap-table-wrap">
+              <table className="posyandu-recap-table">
+                <thead>
+                  <tr>
+                    <th>Posyandu</th>
+                    <th>Periode</th>
+                    <th>RW / RT</th>
+                    <th>ILP</th>
+                    {posyanduSpmLabels.map((label) => <th key={label}>{label}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRecapRecords.map((record) => (
+                    <tr key={record.id}>
+                      <td>{record.pos_name}<small>{record.village}</small></td>
+                      <td>{formatMonth(record.reporting_month)}</td>
+                      <td>{record.rw} / {record.rt}</td>
+                      <td>{record.ilp_status}</td>
+                      {record.spm_indicators.map((indicator, index) => (
+                        <td key={`${record.id}-${index}`}>
+                          <span className={getPosyanduSpmStatus(indicator) === "Siap" ? "ready" : ""}>
+                            {getPosyanduSpmStatus(indicator)}
+                          </span>
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {filteredRecapRecords.map((record) => (
               <article className="posyandu-record-card" key={record.id}>
                 <div className="posyandu-record-heading">
                   <div>
                     <span>{record.subdistrict} · Desa {record.village}</span>
                     <h3>{record.pos_name}</h3>
                     <small>{formatMonth(record.reporting_month)}</small>
+                    <small>RW {record.rw} / RT {record.rt}</small>
                   </div>
                   <span className={`posyandu-status ${record.ilp_status === "Aktif" ? "active" : ""}`}>
                     ILP {record.ilp_status}
@@ -4398,6 +4614,9 @@ function PosyanduManager({
                         )}
                         {indicator.measurement_result && (
                           <p><b>Hasil ukur:</b> {indicator.measurement_result}</p>
+                        )}
+                        {indicator.activities && (
+                          <p><b>Kegiatan:</b> {indicator.activities}</p>
                         )}
                         {indicator.follow_up && (
                           <p><b>Tindak lanjut:</b> {indicator.follow_up}</p>
