@@ -70,6 +70,7 @@ export type PosyanduSpmIndicator = {
   activities?: string;
   follow_up?: string;
   note?: string;
+  details?: Record<string, string | number | string[]>;
 };
 
 export type NewPosyanduRecord = {

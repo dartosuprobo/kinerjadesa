@@ -144,6 +144,51 @@ const posyanduSpmDataHints = [
   "Data sosial dan kegiatan UMKM",
 ] as const;
 
+const posyanduSpmDetailLabels: Record<string, string> = {
+  houses_in_area: "Jumlah rumah dalam wilayah",
+  households_in_area: "Jumlah KK yang tinggal dalam wilayah",
+  households_without_healthy_toilet: "Jumlah KK yang tidak mengakses jamban sehat",
+  street_lights: "Jumlah PJU di wilayah",
+  cctv: "Jumlah CCTV yang sudah terpasang",
+  drainage_status: "Drainase berpotensi menimbulkan masalah kesehatan",
+  disaster_potentials: "Potensi bencana",
+  uninhabitable_houses: "Jumlah rumah tidak layak huni",
+  waste_segregation_houses: "Jumlah rumah telah melakukan pemilahan sampah",
+  rutilahu_houses: "Jumlah rumah telah mendapatkan bantuan RUTILAHU",
+  houses_inspected: "Jumlah rumah diperiksa",
+  houses_with_larvae: "Jumlah rumah ditemukan jentik",
+  abj: "Angka Bebas Jentik (ABJ)",
+  bank_waste_status: "Bank sampah",
+  disturbing_cases: "Jumlah kasus mengganggu ketenteraman dan ketertiban",
+  theft_cases: "Jumlah kasus pencurian",
+  social_conflict_cases: "Jumlah kasus konflik sosial",
+  p4cn_socialization: "Sosialisasi P4CN",
+  fire_socialization: "Sosialisasi pencegahan dan penanganan kebakaran",
+  smoking_area: "Tempat khusus merokok di ruangan terbuka",
+  odgj_male: "ODGJ laki-laki",
+  odgj_female: "ODGJ perempuan",
+  disability_male: "Disabilitas laki-laki",
+  disability_female: "Disabilitas perempuan",
+  umkm_total: "Jumlah UMKM di wilayah",
+  umkm_nib: "Jumlah UMKM yang ber-NIB",
+  social_fund_status: "Dana sosial dikelola dari dan untuk masyarakat",
+};
+
+function getPosyanduDetailValue(
+  indicator: PosyanduRecord["spm_indicators"][number] | undefined,
+  key: string,
+) {
+  return String(indicator?.details?.[key] ?? "");
+}
+
+function getPosyanduDetailArray(
+  indicator: PosyanduRecord["spm_indicators"][number] | undefined,
+  key: string,
+) {
+  const value = indicator?.details?.[key];
+  return Array.isArray(value) ? value : [];
+}
+
 function getPosyanduSpmStatus(indicator: PosyanduRecord["spm_indicators"][number]) {
   return indicator.readiness_status ??
     ((indicator.achieved ?? 0) > 0 ? "Siap" : "Belum Siap");
@@ -4031,6 +4076,8 @@ function PosyanduManager({
   const [editingRecord, setEditingRecord] = useState<PosyanduRecord | null>(null);
   const [selectedSubdistrict, setSelectedSubdistrict] = useState("");
   const [selectedVillage, setSelectedVillage] = useState("");
+  const [abjInspected, setAbjInspected] = useState(0);
+  const [abjLarvae, setAbjLarvae] = useState(0);
   const [recapPosyandu, setRecapPosyandu] = useState("");
   const [recapMonth, setRecapMonth] = useState("");
   const [recapYear, setRecapYear] = useState("");
@@ -4066,30 +4113,74 @@ function PosyanduManager({
     const form = event.currentTarget;
     const formData = new FormData(form);
     const reportingMonth = String(formData.get("reporting_month") ?? "");
-    const spmIndicators = Array.from({ length: 6 }, (_, index) => ({
-      label: posyanduSpmLabels[index],
-      readiness_status: String(formData.get(`spm_status_${index}`) ?? "") === "Siap"
-        ? "Siap" as const
-        : "Belum Siap" as const,
-      target: 1,
-      achieved: String(formData.get(`spm_status_${index}`) ?? "") === "Siap" ? 1 : 0,
-      subject_data: String(formData.get(`spm_subject_data_${index}`) ?? "").trim(),
-      measurement_result: String(formData.get(`spm_measurement_result_${index}`) ?? "").trim(),
-      activities: String(formData.get(`spm_activities_${index}`) ?? "").trim(),
-      follow_up: String(formData.get(`spm_follow_up_${index}`) ?? "").trim(),
-      note: String(formData.get(`spm_note_${index}`) ?? "").trim(),
-    }));
+    const spmIndicators = Array.from({ length: 6 }, (_, index) => {
+      const details: Record<string, string | number | string[]> = {};
+      if (index === 2) {
+        details.houses_in_area = Number(formData.get("spm_detail_2_houses_in_area"));
+        details.households_in_area = Number(formData.get("spm_detail_2_households_in_area"));
+        details.households_without_healthy_toilet = Number(
+          formData.get("spm_detail_2_households_without_healthy_toilet"),
+        );
+        details.street_lights = Number(formData.get("spm_detail_2_street_lights"));
+        details.cctv = Number(formData.get("spm_detail_2_cctv"));
+        details.drainage_status = String(formData.get("spm_detail_2_drainage_status") ?? "");
+        details.disaster_potentials = formData
+          .getAll("spm_detail_2_disaster_potentials")
+          .map(String);
+      } else if (index === 3) {
+        details.uninhabitable_houses = Number(formData.get("spm_detail_3_uninhabitable_houses"));
+        details.waste_segregation_houses = Number(
+          formData.get("spm_detail_3_waste_segregation_houses"),
+        );
+        details.rutilahu_houses = Number(formData.get("spm_detail_3_rutilahu_houses"));
+        details.houses_inspected = abjInspected;
+        details.houses_with_larvae = abjLarvae;
+        details.abj = abjInspected > 0
+          ? Math.max(0, Math.min(100, Math.round((1 - abjLarvae / abjInspected) * 100)))
+          : 0;
+        details.bank_waste_status = String(formData.get("spm_detail_3_bank_waste_status") ?? "");
+      } else if (index === 4) {
+        details.disturbing_cases = Number(formData.get("spm_detail_4_disturbing_cases"));
+        details.theft_cases = Number(formData.get("spm_detail_4_theft_cases"));
+        details.social_conflict_cases = Number(formData.get("spm_detail_4_social_conflict_cases"));
+        details.p4cn_socialization = String(formData.get("spm_detail_4_p4cn_socialization") ?? "");
+        details.fire_socialization = String(formData.get("spm_detail_4_fire_socialization") ?? "");
+        details.smoking_area = String(formData.get("spm_detail_4_smoking_area") ?? "");
+      } else if (index === 5) {
+        details.odgj_male = Number(formData.get("spm_detail_5_odgj_male"));
+        details.odgj_female = Number(formData.get("spm_detail_5_odgj_female"));
+        details.disability_male = Number(formData.get("spm_detail_5_disability_male"));
+        details.disability_female = Number(formData.get("spm_detail_5_disability_female"));
+        details.umkm_total = Number(formData.get("spm_detail_5_umkm_total"));
+        details.umkm_nib = Number(formData.get("spm_detail_5_umkm_nib"));
+        details.social_fund_status = String(formData.get("spm_detail_5_social_fund_status") ?? "");
+      }
+
+      return {
+        label: posyanduSpmLabels[index],
+        readiness_status: String(formData.get(`spm_status_${index}`) ?? "") === "Siap"
+          ? "Siap" as const
+          : "Belum Siap" as const,
+        target: 1,
+        achieved: String(formData.get(`spm_status_${index}`) ?? "") === "Siap" ? 1 : 0,
+        subject_data: String(formData.get(`spm_subject_data_${index}`) ?? "").trim(),
+        measurement_result: String(formData.get(`spm_measurement_result_${index}`) ?? "").trim(),
+        activities: String(formData.get(`spm_activities_${index}`) ?? "").trim(),
+        follow_up: String(formData.get(`spm_follow_up_${index}`) ?? "").trim(),
+        note: String(formData.get(`spm_note_${index}`) ?? "").trim(),
+        details,
+      };
+    });
 
     if (
       !selectedSubdistrict ||
       !selectedVillage ||
       !reportingMonth ||
       spmIndicators.some(
-        (indicator) =>
+        (indicator, index) =>
           !indicator.label ||
-          !indicator.subject_data ||
-          !indicator.measurement_result ||
-          !indicator.readiness_status,
+          !indicator.readiness_status ||
+          (index < 2 && (!indicator.subject_data || !indicator.measurement_result)),
       )
     ) {
       setErrorMessage("Lengkapi Kecamatan, Desa, periode, data sasaran, hasil ukur, dan seluruh indikator SPM.");
@@ -4138,6 +4229,8 @@ function PosyanduManager({
       setEditingRecord(null);
       setSelectedSubdistrict("");
       setSelectedVillage("");
+      setAbjInspected(0);
+      setAbjLarvae(0);
       setRefreshKey((current) => current + 1);
       setSuccessMessage(editingRecord ? "Data Posyandu berhasil diperbarui." : "Data Posyandu berhasil disimpan.");
     } catch (error: unknown) {
@@ -4170,6 +4263,8 @@ function PosyanduManager({
     setEditingRecord(record);
     setSelectedSubdistrict(record.subdistrict);
     setSelectedVillage(record.village);
+    setAbjInspected(Number(record.spm_indicators[3]?.details?.houses_inspected ?? 0));
+    setAbjLarvae(Number(record.spm_indicators[3]?.details?.houses_with_larvae ?? 0));
     setErrorMessage("");
     setSuccessMessage("");
   }
@@ -4178,6 +4273,187 @@ function PosyanduManager({
     setEditingRecord(null);
     setSelectedSubdistrict("");
     setSelectedVillage("");
+    setAbjInspected(0);
+    setAbjLarvae(0);
+  }
+
+  function renderDetailedSpmFields(
+    index: number,
+    indicator: PosyanduRecord["spm_indicators"][number] | undefined,
+  ) {
+    const detail = (key: string) => getPosyanduDetailValue(indicator, key);
+    const detailArray = (key: string) => getPosyanduDetailArray(indicator, key);
+    const numberField = (key: string, label: string, name: string) => (
+      <label className="announcement-field" key={key}>
+        <span>{label}</span>
+        <input
+          name={`spm_detail_${index}_${name}`}
+          type="number"
+          min="0"
+          step="1"
+          defaultValue={detail(key)}
+          required
+        />
+      </label>
+    );
+
+    if (index === 2) {
+      return (
+        <div className="posyandu-spm-detail-grid">
+          {numberField("houses_in_area", "Jumlah rumah dalam wilayah", "houses_in_area")}
+          {numberField("households_in_area", "Jumlah KK yang tinggal dalam wilayah", "households_in_area")}
+          {numberField(
+            "households_without_healthy_toilet",
+            "Jumlah KK yang tidak mengakses jamban sehat",
+            "households_without_healthy_toilet",
+          )}
+          {numberField("street_lights", "Jumlah PJU di wilayah", "street_lights")}
+          {numberField("cctv", "Jumlah CCTV yang sudah terpasang", "cctv")}
+          <label className="announcement-field posyandu-spm-detail-full">
+            <span>Apakah drainase berpotensi menimbulkan masalah kesehatan?</span>
+            <select name="spm_detail_2_drainage_status" defaultValue={detail("drainage_status") || "Ya"}>
+              <option>Ya</option>
+              <option>Tidak</option>
+            </select>
+          </label>
+          <fieldset className="posyandu-spm-checkboxes posyandu-spm-detail-full">
+            <legend>Potensi bencana yang mungkin timbul (pilih satu atau lebih)</legend>
+            {[
+              "Banjir",
+              "Tanah longsor",
+              "Gempa bumi",
+              "Angin kencang / puting beliung",
+              "Kekeringan",
+              "Kebakaran",
+              "Banjir rob / gelombang pasang",
+              "Lainnya",
+              "Tidak ada",
+            ].map((option) => (
+              <label key={option}>
+                <input
+                  type="checkbox"
+                  name="spm_detail_2_disaster_potentials"
+                  value={option}
+                  defaultChecked={detailArray("disaster_potentials").includes(option)}
+                />
+                <span>{option}</span>
+              </label>
+            ))}
+          </fieldset>
+        </div>
+      );
+    }
+
+    if (index === 3) {
+      return (
+        <div className="posyandu-spm-detail-grid">
+          {numberField(
+            "uninhabitable_houses",
+            "Jumlah rumah tidak layak huni di wilayah",
+            "uninhabitable_houses",
+          )}
+          {numberField(
+            "waste_segregation_houses",
+            "Jumlah rumah yang telah melakukan pemilahan sampah",
+            "waste_segregation_houses",
+          )}
+          {numberField(
+            "rutilahu_houses",
+            "Jumlah rumah yang telah mendapatkan bantuan RUTILAHU",
+            "rutilahu_houses",
+          )}
+          <label className="announcement-field">
+            <span>Jumlah rumah diperiksa</span>
+            <input
+              name="spm_detail_3_houses_inspected"
+              type="number"
+              min="0"
+              step="1"
+              value={abjInspected}
+              onChange={(event) => setAbjInspected(Number(event.target.value))}
+              required
+            />
+          </label>
+          <label className="announcement-field">
+            <span>Jumlah rumah ditemukan jentik</span>
+            <input
+              name="spm_detail_3_houses_with_larvae"
+              type="number"
+              min="0"
+              step="1"
+              value={abjLarvae}
+              onChange={(event) => setAbjLarvae(Number(event.target.value))}
+              required
+            />
+          </label>
+          <div className="posyandu-abj-result posyandu-spm-detail-full">
+            <span>Angka Bebas Jentik (ABJ)</span>
+            <strong>
+              {abjInspected > 0
+                ? Math.max(0, Math.min(100, Math.round((1 - abjLarvae / abjInspected) * 100)))
+                : 0}%
+            </strong>
+          </div>
+          <label className="announcement-field posyandu-spm-detail-full">
+            <span>Apakah ada bank sampah?</span>
+            <select name="spm_detail_3_bank_waste_status" defaultValue={detail("bank_waste_status") || "Ya"}>
+              <option>Ya</option>
+              <option>Tidak</option>
+            </select>
+          </label>
+        </div>
+      );
+    }
+
+    if (index === 4) {
+      return (
+        <div className="posyandu-spm-detail-grid">
+          {numberField(
+            "disturbing_cases",
+            "Jumlah kasus yang mengganggu ketenteraman dan ketertiban",
+            "disturbing_cases",
+          )}
+          {numberField("theft_cases", "Jumlah kasus pencurian", "theft_cases")}
+          {numberField("social_conflict_cases", "Jumlah kasus konflik sosial", "social_conflict_cases")}
+          {["p4cn_socialization", "fire_socialization", "smoking_area"].map((key, questionIndex) => (
+            <label className="announcement-field posyandu-spm-detail-full" key={key}>
+              <span>
+                {questionIndex === 0
+                  ? "Adakah sosialisasi P4CN (Pencegahan, Pemberantasan, Penyalahgunaan, dan Peredaran Gelap Narkotika)?"
+                  : questionIndex === 1
+                    ? "Adakah sosialisasi pencegahan dan penanganan kebakaran?"
+                    : "Apakah terdapat tempat khusus untuk merokok di ruangan terbuka?"}
+              </span>
+              <select
+                name={`spm_detail_4_${key}`}
+                defaultValue={detail(key) || "Ya"}
+              >
+                <option>Ya</option>
+                <option>Tidak</option>
+              </select>
+            </label>
+          ))}
+        </div>
+      );
+    }
+
+    return (
+      <div className="posyandu-spm-detail-grid">
+        {numberField("odgj_male", "ODGJ laki-laki", "odgj_male")}
+        {numberField("odgj_female", "ODGJ perempuan", "odgj_female")}
+        {numberField("disability_male", "Disabilitas laki-laki", "disability_male")}
+        {numberField("disability_female", "Disabilitas perempuan", "disability_female")}
+        {numberField("umkm_total", "Jumlah UMKM di wilayah", "umkm_total")}
+        {numberField("umkm_nib", "Jumlah UMKM yang ber-NIB", "umkm_nib")}
+        <label className="announcement-field posyandu-spm-detail-full">
+          <span>Adakah dana sosial yang dikelola dari dan untuk masyarakat?</span>
+          <select name="spm_detail_5_social_fund_status" defaultValue={detail("social_fund_status") || "Ya"}>
+            <option>Ya</option>
+            <option>Tidak</option>
+          </select>
+        </label>
+      </div>
+    );
   }
 
   const recapPosyanduOptions = Array.from(
@@ -4409,7 +4685,7 @@ function PosyanduManager({
                       <span>Bidang SPM {index + 1}</span>
                       <strong>{posyanduSpmLabels[index]}</strong>
                     </div>
-                    <label className="announcement-field">
+                    <label className="announcement-field posyandu-spm-status">
                       <span>Status kesiapan</span>
                       <select
                         name={`spm_status_${index}`}
@@ -4423,28 +4699,34 @@ function PosyanduManager({
                         <option>Belum Siap</option>
                       </select>
                     </label>
-                    <label className="announcement-field posyandu-spm-wide">
-                      <span>{posyanduSpmDataHints[index]}</span>
-                      <textarea
-                        name={`spm_subject_data_${index}`}
-                        rows={2}
-                        maxLength={1000}
-                        defaultValue={indicator?.subject_data ?? ""}
-                        placeholder="Contoh: 25 balita terdaftar, 10 ibu hamil, 8 lansia..."
-                        required
-                      />
-                    </label>
-                    <label className="announcement-field posyandu-spm-wide">
-                      <span>Hasil ukur / hasil pelayanan</span>
-                      <textarea
-                        name={`spm_measurement_result_${index}`}
-                        rows={2}
-                        maxLength={1000}
-                        defaultValue={indicator?.measurement_result ?? ""}
-                        placeholder="Contoh: berat badan, tinggi badan, lingkar kepala, tekanan darah..."
-                        required
-                      />
-                    </label>
+                    {index < 2 ? (
+                      <>
+                        <label className="announcement-field posyandu-spm-wide">
+                          <span>{posyanduSpmDataHints[index]}</span>
+                          <textarea
+                            name={`spm_subject_data_${index}`}
+                            rows={2}
+                            maxLength={1000}
+                            defaultValue={indicator?.subject_data ?? ""}
+                            placeholder="Contoh: 25 balita terdaftar, 10 ibu hamil, 8 lansia..."
+                            required
+                          />
+                        </label>
+                        <label className="announcement-field posyandu-spm-wide">
+                          <span>Hasil ukur / hasil pelayanan</span>
+                          <textarea
+                            name={`spm_measurement_result_${index}`}
+                            rows={2}
+                            maxLength={1000}
+                            defaultValue={indicator?.measurement_result ?? ""}
+                            placeholder="Contoh: berat badan, tinggi badan, lingkar kepala, tekanan darah..."
+                            required
+                          />
+                        </label>
+                      </>
+                    ) : (
+                      renderDetailedSpmFields(index, indicator)
+                    )}
                     <label className="announcement-field posyandu-spm-wide">
                       <span>Kegiatan yang telah dilaksanakan</span>
                       <textarea
@@ -4615,6 +4897,16 @@ function PosyanduManager({
                         {indicator.measurement_result && (
                           <p><b>Hasil ukur:</b> {indicator.measurement_result}</p>
                         )}
+                        {indicator.details && Object.entries(indicator.details).map(([key, value]) => (
+                          <p key={`${record.id}-${index}-${key}`}>
+                            <b>{posyanduSpmDetailLabels[key] ?? key}:</b>{" "}
+                            {Array.isArray(value)
+                              ? value.join(", ")
+                              : key === "abj"
+                                ? `${value}%`
+                                : String(value)}
+                          </p>
+                        ))}
                         {indicator.activities && (
                           <p><b>Kegiatan:</b> {indicator.activities}</p>
                         )}

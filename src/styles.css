@@ -392,12 +392,16 @@ h1, h2, h3, p { margin-top: 0; }
 .posyandu-spm-field-label { display: flex; flex-direction: column; justify-content: center; gap: 3px; grid-column: 1 / span 2; padding: 8px 10px; border-radius: 8px; background: #edf5ef; }
 .posyandu-spm-field-label span { color: #668471; font-size: 8px; }
 .posyandu-spm-field-label strong { color: #35463b; font-size: 10px; }
-.posyandu-spm-row .announcement-field:nth-child(3) { grid-column: 3 / span 2; }
-.posyandu-spm-row .announcement-field:nth-child(4),
-.posyandu-spm-row .announcement-field:nth-child(5),
-.posyandu-spm-row .announcement-field:nth-child(6),
-.posyandu-spm-row .announcement-field:nth-child(7),
-.posyandu-spm-row .announcement-field:nth-child(8) { grid-column: 1 / -1; }
+.posyandu-spm-status { grid-column: 1 / -1; }
+.posyandu-spm-wide { grid-column: 1 / -1; }
+.posyandu-spm-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; grid-column: 1 / -1; padding: 10px; border: 1px solid #edf1ee; border-radius: 9px; background: #fff; }
+.posyandu-spm-detail-full { grid-column: 1 / -1; }
+.posyandu-spm-checkboxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 0; padding: 10px; border: 1px solid #e6ece8; border-radius: 8px; }
+.posyandu-spm-checkboxes legend { padding: 0 4px; color: #52665a; font-size: 9px; font-weight: 700; }
+.posyandu-spm-checkboxes label { display: flex; align-items: center; gap: 6px; color: #617068; font-size: 8px; }
+.posyandu-spm-checkboxes input { accent-color: #47755a; }
+.posyandu-abj-result { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px; border-radius: 8px; color: #52665a; background: #edf5ef; font-size: 9px; }
+.posyandu-abj-result strong { color: #47755a; font-size: 15px; }
 .posyandu-records { margin-top: 16px; }
 .posyandu-record-list { display: flex; flex-direction: column; gap: 10px; }
 .posyandu-record-card { padding: 14px; border: 1px solid #e7eee8; border-radius: 10px; background: #fff; }
@@ -716,7 +720,9 @@ h1, h2, h3, p { margin-top: 0; }
   .posyandu-demography-grid { grid-template-columns: 1fr; gap: 8px; }
   .posyandu-spm-row { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .posyandu-spm-number { grid-column: 1 / -1; }
-  .posyandu-spm-field-label, .posyandu-spm-row .announcement-field:nth-child(3), .posyandu-spm-row .announcement-field:nth-child(4), .posyandu-spm-row .announcement-field:nth-child(5), .posyandu-spm-row .announcement-field:nth-child(6), .posyandu-spm-row .announcement-field:nth-child(7), .posyandu-spm-row .announcement-field:nth-child(8) { grid-column: 1 / -1; }
+  .posyandu-spm-field-label, .posyandu-spm-status, .posyandu-spm-wide, .posyandu-spm-detail-grid { grid-column: 1 / -1; }
+  .posyandu-spm-detail-grid { grid-template-columns: 1fr; }
+  .posyandu-spm-checkboxes { grid-template-columns: 1fr; }
   .posyandu-spm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .posyandu-recap-controls { grid-template-columns: 1fr; }
   .posyandu-recap-actions { flex-direction: column; align-items: stretch; }
