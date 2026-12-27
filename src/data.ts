@@ -60,6 +60,28 @@ export type AparaturActivity = NewAparaturActivity & {
   document_url: string | null;
 };
 
+export type PosyanduSpmIndicator = {
+  label: string;
+  target: number;
+  achieved: number;
+};
+
+export type NewPosyanduRecord = {
+  subdistrict: string;
+  village: string;
+  pos_name: string;
+  reporting_month: string;
+  ilp_status: "Aktif" | "Tidak Aktif";
+  ilp_note: string;
+  spm_indicators: PosyanduSpmIndicator[];
+};
+
+export type PosyanduRecord = NewPosyanduRecord & {
+  id: string;
+  submitted_by: string;
+  created_at: string;
+};
+
 export type NewAnnouncement = Pick<
   Announcement,
   | "title"
@@ -251,6 +273,8 @@ const bpdActivityDocumentTypes: Record<string, string> = {
 };
 const aparaturActivityDocumentBucket = "aparatur-activity-documents";
 const aparaturActivityFields = "id,submitted_by,member_name,village,activity_name,activity_date,description,document_path,created_at";
+const posyanduRecordFields =
+  "id,submitted_by,subdistrict,village,pos_name,reporting_month,ilp_status,ilp_note,spm_indicators,created_at";
 const announcementImageTypes: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -1068,4 +1092,71 @@ export async function fetchAparaturActivities(): Promise<AparaturActivity[]> {
       return { ...activity, document_url: document.signedUrl };
     }),
   );
+}
+
+export async function fetchPosyanduRecords(): Promise<PosyanduRecord[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("posyandu_records")
+    .select(posyanduRecordFields)
+    .order("reporting_month", { ascending: false })
+    .order("subdistrict", { ascending: true })
+    .order("village", { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function createPosyanduRecord(
+  record: NewPosyanduRecord,
+): Promise<PosyanduRecord> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk untuk menginput data Posyandu.");
+
+  const { data, error } = await supabase
+    .from("posyandu_records")
+    .insert({ ...record, submitted_by: userData.user.id })
+    .select(posyanduRecordFields)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updatePosyanduRecord(
+  id: string,
+  record: NewPosyanduRecord,
+): Promise<PosyanduRecord> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("posyandu_records")
+    .update(record)
+    .eq("id", id)
+    .select(posyanduRecordFields)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deletePosyanduRecord(id: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { error } = await supabase
+    .from("posyandu_records")
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .single();
+  if (error) throw error;
 }

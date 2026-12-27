@@ -7,6 +7,25 @@ create table if not exists public.user_roles (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.posyandu_records (
+  id uuid primary key default gen_random_uuid(),
+  submitted_by uuid not null references auth.users(id) on delete cascade,
+  subdistrict text not null check (length(pg_catalog.btrim(subdistrict)) > 0),
+  village text not null check (length(pg_catalog.btrim(village)) > 0),
+  pos_name text not null check (length(pg_catalog.btrim(pos_name)) > 0),
+  reporting_month date not null,
+  ilp_status text not null default 'Aktif'
+    check (ilp_status in ('Aktif', 'Tidak Aktif')),
+  ilp_note text not null default '',
+  spm_indicators jsonb not null default '[]'::jsonb
+    check (
+      jsonb_typeof(spm_indicators) = 'array'
+      and jsonb_array_length(spm_indicators) = 6
+    ),
+  created_at timestamptz not null default now(),
+  unique (subdistrict, village, pos_name, reporting_month)
+);
+
 alter table public.user_roles
   add column if not exists bpd_member_name text;
 alter table public.user_roles
@@ -309,6 +328,7 @@ alter table public.announcements enable row level security;
 alter table public.village_news enable row level security;
 alter table public.umkm_products enable row level security;
 alter table public.poskamling_shifts enable row level security;
+alter table public.posyandu_records enable row level security;
 alter table public.user_roles enable row level security;
 alter table public.attendance_records enable row level security;
 alter table public.bpd_activities enable row level security;
@@ -333,6 +353,10 @@ drop policy if exists "Admins can delete UMKM products" on public.umkm_products;
 drop policy if exists "Admins can create Poskamling shifts" on public.poskamling_shifts;
 drop policy if exists "Admins can update Poskamling shifts" on public.poskamling_shifts;
 drop policy if exists "Admins can delete Poskamling shifts" on public.poskamling_shifts;
+drop policy if exists "Public can read Posyandu records" on public.posyandu_records;
+drop policy if exists "Admins can create Posyandu records" on public.posyandu_records;
+drop policy if exists "Admins can update Posyandu records" on public.posyandu_records;
+drop policy if exists "Admins can delete Posyandu records" on public.posyandu_records;
 drop policy if exists "Users can read their own attendance" on public.attendance_records;
 drop policy if exists "Admins can read BPD activities" on public.bpd_activities;
 drop policy if exists "BPD members can submit activities" on public.bpd_activities;
@@ -351,6 +375,8 @@ create policy "Public can read UMKM products"
   on public.umkm_products for select to anon, authenticated using (true);
 create policy "Public can read poskamling shifts"
   on public.poskamling_shifts for select to anon, authenticated using (true);
+create policy "Public can read Posyandu records"
+  on public.posyandu_records for select to anon, authenticated using (true);
 create policy "Users can read their own role"
   on public.user_roles for select to authenticated
   using (user_id = (select auth.uid()));
@@ -457,6 +483,19 @@ create policy "Admins can update announcements"
   on public.announcements for update to authenticated
   using ((select public.is_announcement_editor()))
   with check ((select public.is_announcement_editor()));
+create policy "Admins can create Posyandu records"
+  on public.posyandu_records for insert to authenticated
+  with check (
+    submitted_by = (select auth.uid())
+    and (select public.is_announcement_editor())
+  );
+create policy "Admins can update Posyandu records"
+  on public.posyandu_records for update to authenticated
+  using ((select public.is_announcement_editor()))
+  with check ((select public.is_announcement_editor()));
+create policy "Admins can delete Posyandu records"
+  on public.posyandu_records for delete to authenticated
+  using ((select public.is_announcement_editor()));
 create policy "Admins can delete announcements"
   on public.announcements for delete to authenticated
   using ((select public.is_announcement_editor()));
@@ -876,7 +915,8 @@ grant select on table
   public.announcements,
   public.village_news,
   public.umkm_products,
-  public.poskamling_shifts
+  public.poskamling_shifts,
+  public.posyandu_records
 to anon, authenticated;
 revoke all on table public.attendance_records from anon, authenticated;
 grant select (
@@ -895,5 +935,8 @@ grant insert, update, delete on table public.announcements to authenticated;
 grant insert, update, delete on table public.village_news to authenticated;
 grant insert, update, delete on table public.umkm_products to authenticated;
 grant insert, update, delete on table public.poskamling_shifts to authenticated;
+revoke all on table public.posyandu_records from anon, authenticated;
+grant select on table public.posyandu_records to anon, authenticated;
+grant insert, update, delete on table public.posyandu_records to authenticated;
 
 notify pgrst, 'reload schema';

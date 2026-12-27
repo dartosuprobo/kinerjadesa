@@ -42,12 +42,14 @@ import {
   createBpdActivity,
   createAnnouncement,
   createPoskamlingShift,
+  createPosyanduRecord,
   createUmkmProduct,
   createVillageNews,
   deleteBpdActivityDocument,
   deleteAparaturActivityDocument,
   deleteAnnouncement,
   deletePoskamlingShift,
+  deletePosyanduRecord,
   deleteAnnouncementFile,
   deleteAnnouncementImage,
   deleteUmkmProduct,
@@ -63,6 +65,7 @@ import {
   fetchAnnouncements,
   fetchDashboardData,
   fetchPoskamlingShifts,
+  fetchPosyanduRecords,
   fetchUmkmProducts,
   fetchVillageNews,
   fetchUserRole,
@@ -78,6 +81,7 @@ import {
   uploadAnnouncementImage,
   updateAnnouncement,
   updatePoskamlingShift,
+  updatePosyanduRecord,
   updateUmkmProduct,
   updateVillageNews,
   type Announcement,
@@ -97,6 +101,8 @@ import {
   type UserRole,
   type UmkmProduct,
   type PoskamlingShift,
+  type PosyanduRecord,
+  type NewPosyanduRecord,
   type VillageNews,
 } from "./data";
 import { aparaturRecords } from "./aparaturData";
@@ -131,7 +137,7 @@ const moduleDescriptions: Record<string, string> = {
   PKK: "Program pemberdayaan keluarga dan kegiatan PKK desa.",
   APBDesa: "Transparansi anggaran dan realisasi pembangunan desa.",
   "RT / RW": "Data wilayah, pengurus, dan layanan lingkungan warga.",
-  Posyandu: "Jadwal layanan kesehatan ibu, anak, dan keluarga.",
+  Posyandu: "Input dan pantau layanan ILP serta 6 SPM per Pos Posyandu.",
   Poskamling: "Jadwal ronda malam dan informasi keamanan lingkungan.",
   UMKM: "Temukan produk lokal dan dukung usaha warga desa.",
 };
@@ -157,6 +163,13 @@ function formatDate(value: string) {
   return new Intl.DateTimeFormat("id-ID", {
     day: "numeric",
     month: "short",
+    year: "numeric",
+  }).format(new Date(`${value}T00:00:00`));
+}
+
+function formatMonth(value: string) {
+  return new Intl.DateTimeFormat("id-ID", {
+    month: "long",
     year: "numeric",
   }).format(new Date(`${value}T00:00:00`));
 }
@@ -460,6 +473,12 @@ function App() {
           ) : activeModule === "Poskamling" ? (
             <PoskamlingManager
               canManage={authRole === "admin" || authRole === "superadmin"}
+              onBack={() => chooseModule("Beranda")}
+            />
+          ) : activeModule === "Posyandu" ? (
+            <PosyanduManager
+              canManage={authRole === "admin" || authRole === "superadmin"}
+              data={data}
               onBack={() => chooseModule("Beranda")}
             />
           ) : activeModule === "Absensi" ? (
@@ -3954,6 +3973,389 @@ function PoskamlingManager({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function PosyanduManager({
+  canManage,
+  data,
+  onBack,
+}: {
+  canManage: boolean;
+  data: DashboardData;
+  onBack: () => void;
+}) {
+  const [records, setRecords] = useState<PosyanduRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [editingRecord, setEditingRecord] = useState<PosyanduRecord | null>(null);
+  const [selectedSubdistrict, setSelectedSubdistrict] = useState("");
+  const [selectedVillage, setSelectedVillage] = useState("");
+  const currentMonth = [
+    new Date().getFullYear(),
+    String(new Date().getMonth() + 1).padStart(2, "0"),
+  ].join("-");
+  const filteredVillages = data.villages.filter(
+    (village) => village.subdistrict_name === selectedSubdistrict,
+  );
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchPosyanduRecords()
+      .then((items) => {
+        if (active) setRecords(items);
+      })
+      .catch((error: unknown) => {
+        if (active) setErrorMessage(`Data Posyandu gagal dimuat: ${getErrorMessage(error)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const reportingMonth = String(formData.get("reporting_month") ?? "");
+    const spmIndicators = Array.from({ length: 6 }, (_, index) => ({
+      label: String(formData.get(`spm_label_${index}`) ?? "").trim(),
+      target: Number(formData.get(`spm_target_${index}`)),
+      achieved: Number(formData.get(`spm_achieved_${index}`)),
+    }));
+
+    if (
+      !selectedSubdistrict ||
+      !selectedVillage ||
+      !reportingMonth ||
+      spmIndicators.some(
+        (indicator) =>
+          !indicator.label ||
+          !Number.isFinite(indicator.target) ||
+          !Number.isFinite(indicator.achieved) ||
+          indicator.target < 0 ||
+          indicator.achieved < 0,
+      )
+    ) {
+      setErrorMessage("Lengkapi Kecamatan, Desa, periode, dan seluruh indikator SPM.");
+      return;
+    }
+
+    const record: NewPosyanduRecord = {
+      subdistrict: selectedSubdistrict,
+      village: selectedVillage,
+      pos_name: String(formData.get("pos_name") ?? "").trim(),
+      reporting_month: `${reportingMonth}-01`,
+      ilp_status: String(formData.get("ilp_status") ?? "") === "Tidak Aktif"
+        ? "Tidak Aktif"
+        : "Aktif",
+      ilp_note: String(formData.get("ilp_note") ?? "").trim(),
+      spm_indicators: spmIndicators,
+    };
+
+    if (!record.pos_name) {
+      setErrorMessage("Nama Pos Posyandu wajib diisi.");
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      if (editingRecord) {
+        await updatePosyanduRecord(editingRecord.id, record);
+      } else {
+        await createPosyanduRecord(record);
+      }
+      form.reset();
+      setEditingRecord(null);
+      setSelectedSubdistrict("");
+      setSelectedVillage("");
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage(editingRecord ? "Data Posyandu berhasil diperbarui." : "Data Posyandu berhasil disimpan.");
+    } catch (error: unknown) {
+      setErrorMessage(`Data Posyandu gagal disimpan: ${getErrorMessage(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(record: PosyanduRecord) {
+    if (!window.confirm(`Hapus data ${record.pos_name} periode ${formatMonth(record.reporting_month)}?`)) {
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      await deletePosyanduRecord(record.id);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage("Data Posyandu berhasil dihapus.");
+    } catch (error: unknown) {
+      setErrorMessage(`Data Posyandu gagal dihapus: ${getErrorMessage(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function beginEdit(record: PosyanduRecord) {
+    setEditingRecord(record);
+    setSelectedSubdistrict(record.subdistrict);
+    setSelectedVillage(record.village);
+    setErrorMessage("");
+    setSuccessMessage("");
+  }
+
+  function cancelEdit() {
+    setEditingRecord(null);
+    setSelectedSubdistrict("");
+    setSelectedVillage("");
+  }
+
+  return (
+    <div className="module-page">
+      <div className="module-breadcrumb">
+        <button onClick={onBack}>Beranda</button><ChevronRight size={14} /><strong>Posyandu</strong>
+      </div>
+      <section className="module-welcome posyandu-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">DATA LAYANAN KESEHATAN</span>
+          <h1>Posyandu ILP &amp; 6 SPM</h1>
+          <p>Input data layanan ILP dan enam Standar Pelayanan Minimum untuk setiap Pos Posyandu.</p>
+          <div className="module-date"><CalendarDays size={15} /> Data per periode bulan</div>
+        </div>
+        <div className="module-art"><span><Activity size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      {canManage && (
+        <section className="announcement-editor posyandu-editor">
+          <div className="announcement-editor-heading">
+            <span className="module-info-icon"><ClipboardCheck size={17} /></span>
+            <div>
+              <h2>{editingRecord ? "Perbarui data Posyandu" : "Input data Posyandu"}</h2>
+              <p>Pilih Kecamatan, Desa, serta Pos Posyandu yang dilaporkan.</p>
+            </div>
+          </div>
+          <form
+            className="announcement-form"
+            key={editingRecord?.id ?? "new-posyandu"}
+            onSubmit={handleSubmit}
+          >
+            <div className="posyandu-location-grid">
+              <label className="announcement-field">
+                <span>Kecamatan</span>
+                <select
+                  value={selectedSubdistrict}
+                  onChange={(event) => {
+                    setSelectedSubdistrict(event.target.value);
+                    setSelectedVillage("");
+                  }}
+                  required
+                >
+                  <option value="">Pilih Kecamatan</option>
+                  {data.subdistricts.map((subdistrict) => (
+                    <option value={subdistrict.name} key={subdistrict.id}>{subdistrict.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="announcement-field">
+                <span>Desa</span>
+                <select
+                  value={selectedVillage}
+                  onChange={(event) => setSelectedVillage(event.target.value)}
+                  disabled={!selectedSubdistrict}
+                  required
+                >
+                  <option value="">Pilih Desa</option>
+                  {filteredVillages.map((village) => (
+                    <option value={village.name} key={village.id}>{village.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="announcement-field">
+                <span>Pos Posyandu</span>
+                <input
+                  name="pos_name"
+                  type="text"
+                  maxLength={120}
+                  defaultValue={editingRecord?.pos_name ?? ""}
+                  placeholder="Contoh: Posyandu Mawar RW 01"
+                  required
+                />
+              </label>
+              <label className="announcement-field">
+                <span>Periode laporan</span>
+                <input
+                  name="reporting_month"
+                  type="month"
+                  defaultValue={editingRecord?.reporting_month.slice(0, 7) ?? currentMonth}
+                  required
+                />
+              </label>
+            </div>
+
+            <div className="posyandu-section-heading">
+              <span>ILP - Integrasi Layanan Primer</span>
+              <small>Isi status pelaksanaan dan catatan ringkas.</small>
+            </div>
+            <div className="posyandu-ilp-grid">
+              <label className="announcement-field">
+                <span>Status ILP</span>
+                <select name="ilp_status" defaultValue={editingRecord?.ilp_status ?? "Aktif"}>
+                  <option>Aktif</option>
+                  <option>Tidak Aktif</option>
+                </select>
+              </label>
+              <label className="announcement-field">
+                <span>Catatan ILP</span>
+                <textarea
+                  name="ilp_note"
+                  rows={3}
+                  maxLength={1500}
+                  defaultValue={editingRecord?.ilp_note ?? ""}
+                  placeholder="Contoh: Kegiatan ILP dilaksanakan rutin setiap bulan."
+                />
+              </label>
+            </div>
+
+            <div className="posyandu-section-heading">
+              <span>6 SPM</span>
+              <small>Masukkan nama indikator, target, dan realisasi.</small>
+            </div>
+            <div className="posyandu-spm-list">
+              {Array.from({ length: 6 }, (_, index) => {
+                const indicator = editingRecord?.spm_indicators[index];
+                return (
+                  <div className="posyandu-spm-row" key={index}>
+                    <span className="posyandu-spm-number">{index + 1}</span>
+                    <label className="announcement-field">
+                      <span>Nama indikator SPM</span>
+                      <input
+                        name={`spm_label_${index}`}
+                        type="text"
+                        maxLength={120}
+                        defaultValue={indicator?.label ?? `SPM ${index + 1}`}
+                        required
+                      />
+                    </label>
+                    <label className="announcement-field">
+                      <span>Target</span>
+                      <input
+                        name={`spm_target_${index}`}
+                        type="number"
+                        min="0"
+                        step="1"
+                        defaultValue={indicator?.target ?? 0}
+                        required
+                      />
+                    </label>
+                    <label className="announcement-field">
+                      <span>Realisasi</span>
+                      <input
+                        name={`spm_achieved_${index}`}
+                        type="number"
+                        min="0"
+                        step="1"
+                        defaultValue={indicator?.achieved ?? 0}
+                        required
+                      />
+                    </label>
+                  </div>
+                );
+              })}
+            </div>
+
+            {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+            {successMessage && <div className="announcement-success" role="status">{successMessage}</div>}
+            <div className="announcement-form-actions">
+              {editingRecord && (
+                <button className="announcement-secondary" type="button" onClick={cancelEdit} disabled={saving}>
+                  Batal
+                </button>
+              )}
+              <button className="announcement-submit" type="submit" disabled={saving || !supabase}>
+                {saving ? "Menyimpan..." : editingRecord ? "Perbarui data" : "Simpan data"}
+                {!saving && <ArrowRight size={16} />}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      <section className="section-block posyandu-records">
+        <div className="section-heading">
+          <div>
+            <span className="section-eyebrow">DATA TERKUMPUL</span>
+            <h2>Rekap Posyandu</h2>
+          </div>
+          <button
+            className="text-action"
+            type="button"
+            onClick={() => setRefreshKey((current) => current + 1)}
+            disabled={loading}
+          >
+            Muat ulang
+          </button>
+        </div>
+        {!canManage && errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+        {loading ? (
+          <div className="loading-line">Memuat data Posyandu...</div>
+        ) : records.length > 0 ? (
+          <div className="posyandu-record-list">
+            {records.map((record) => (
+              <article className="posyandu-record-card" key={record.id}>
+                <div className="posyandu-record-heading">
+                  <div>
+                    <span>{record.subdistrict} · Desa {record.village}</span>
+                    <h3>{record.pos_name}</h3>
+                    <small>{formatMonth(record.reporting_month)}</small>
+                  </div>
+                  <span className={`posyandu-status ${record.ilp_status === "Aktif" ? "active" : ""}`}>
+                    ILP {record.ilp_status}
+                  </span>
+                </div>
+                {record.ilp_note && <p className="posyandu-ilp-note">{record.ilp_note}</p>}
+                <div className="posyandu-spm-grid">
+                  {record.spm_indicators.map((indicator, index) => {
+                    const percentage = indicator.target > 0
+                      ? Math.round((indicator.achieved / indicator.target) * 100)
+                      : 0;
+                    return (
+                      <div className="posyandu-spm-summary" key={`${record.id}-${index}`}>
+                        <span>{indicator.label}</span>
+                        <strong>{indicator.achieved} / {indicator.target}</strong>
+                        <small>{percentage}% tercapai</small>
+                      </div>
+                    );
+                  })}
+                </div>
+                {canManage && (
+                  <div className="posyandu-record-actions">
+                    <button type="button" onClick={() => beginEdit(record)} disabled={saving}>Edit</button>
+                    <button type="button" onClick={() => handleDelete(record)} disabled={saving}>Hapus</button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <EmptyState label="Belum ada data ILP dan 6 SPM Posyandu." />
+        )}
+      </section>
+
+      <button className="pkk-back-button" type="button" onClick={onBack}>
+        Kembali ke beranda <ArrowRight size={15} />
+      </button>
     </div>
   );
 }

@@ -378,6 +378,34 @@ h1, h2, h3, p { margin-top: 0; }
 .pkk-activity-card p { margin: 0 0 9px; color: #748179; font-size: 9px; line-height: 1.55; }
 .pkk-activity-location { display: flex; align-items: center; gap: 4px; color: #96a39b; font-size: 8px; }
 .pkk-back-button { align-self: flex-start; display: flex; gap: 7px; align-items: center; margin-top: 15px; border: 0; border-radius: 6px; padding: 9px 12px; color: #fff; background: #37694f; font-size: 9px; }
+.posyandu-welcome { background: linear-gradient(110deg, #244f42, #56836a); }
+.posyandu-editor { margin-top: 16px; }
+.posyandu-location-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.posyandu-section-heading { display: flex; flex-direction: column; gap: 3px; padding-top: 13px; border-top: 1px solid #edf1ee; }
+.posyandu-section-heading > span { color: #35463b; font-size: 11px; font-weight: 700; }
+.posyandu-section-heading small { color: #8b988f; font-size: 8px; }
+.posyandu-ilp-grid { display: grid; grid-template-columns: minmax(180px, .35fr) minmax(0, 1fr); gap: 12px; }
+.posyandu-spm-list { display: flex; flex-direction: column; gap: 9px; }
+.posyandu-spm-row { display: grid; grid-template-columns: 32px minmax(180px, 1fr) minmax(100px, .3fr) minmax(100px, .3fr); align-items: end; gap: 9px; padding: 10px; border: 1px solid #e9eeea; border-radius: 9px; background: #fbfcfb; }
+.posyandu-spm-number { width: 29px; height: 29px; display: grid; place-items: center; margin-bottom: 2px; border-radius: 8px; color: #fff; background: #47755a; font-size: 10px; font-weight: 700; }
+.posyandu-records { margin-top: 16px; }
+.posyandu-record-list { display: flex; flex-direction: column; gap: 10px; }
+.posyandu-record-card { padding: 14px; border: 1px solid #e7eee8; border-radius: 10px; background: #fff; }
+.posyandu-record-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.posyandu-record-heading div > span { color: #7d8d82; font-size: 8px; }
+.posyandu-record-heading h3 { margin: 4px 0 3px; color: #35463b; font: 700 13px var(--serif); }
+.posyandu-record-heading small { color: #96a39b; font-size: 8px; }
+.posyandu-status { flex: 0 0 auto; padding: 5px 8px; border-radius: 6px; color: #815b32; background: #fbf5eb; font-size: 8px; font-weight: 700; }
+.posyandu-status.active { color: #4a7957; background: #edf5ef; }
+.posyandu-ilp-note { margin: 10px 0; padding: 9px 10px; border-left: 3px solid #87ad93; color: #6f7d74; background: #f7faf7; font-size: 9px; line-height: 1.55; }
+.posyandu-spm-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.posyandu-spm-summary { display: flex; flex-direction: column; gap: 4px; padding: 9px; border: 1px solid #edf1ee; border-radius: 8px; background: #fbfcfb; }
+.posyandu-spm-summary span { color: #718277; font-size: 8px; }
+.posyandu-spm-summary strong { color: #35463b; font-size: 11px; }
+.posyandu-spm-summary small { color: #789182; font-size: 7px; }
+.posyandu-record-actions { display: flex; justify-content: flex-end; gap: 7px; padding-top: 10px; margin-top: 10px; border-top: 1px solid #f0f2f0; }
+.posyandu-record-actions button { border: 1px solid #dce6df; border-radius: 6px; padding: 6px 9px; color: #52705c; background: #fff; font-size: 8px; }
+.posyandu-record-actions button:last-child { color: #9a5c51; }
 .aparatur-welcome { background: linear-gradient(110deg, #285640, #527a5d); }
 .aparatur-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
 .aparatur-stat-card { display: flex; align-items: center; gap: 11px; padding: 13px 15px; border: 1px solid #e8eee9; border-radius: 11px; background: #fff; }
@@ -659,6 +687,14 @@ h1, h2, h3, p { margin-top: 0; }
   .pkk-pokja-number { width: 34px; height: 34px; font-size: 13px; }
   .pkk-activity-list { grid-template-columns: 1fr; padding: 9px; }
   .pkk-activity-card { padding: 11px; }
+  .posyandu-location-grid { grid-template-columns: 1fr; gap: 8px; }
+  .posyandu-ilp-grid { grid-template-columns: 1fr; gap: 8px; }
+  .posyandu-spm-row { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .posyandu-spm-number { grid-column: 1 / -1; }
+  .posyandu-spm-row .announcement-field:nth-child(2) { grid-column: 1 / -1; }
+  .posyandu-spm-row .announcement-field:nth-child(3), .posyandu-spm-row .announcement-field:nth-child(4) { grid-column: auto; }
+  .posyandu-spm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .posyandu-record-heading { flex-direction: column; }
   .aparatur-stats { gap: 6px; margin: 10px 0; }
   .aparatur-stat-card { flex-direction: column; align-items: flex-start; gap: 6px; padding: 9px; }
   .aparatur-stat-icon { width: 27px; height: 27px; }
