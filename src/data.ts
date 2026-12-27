@@ -75,6 +75,13 @@ export type ApbdesaFundingAmount = {
   amount: number;
 };
 
+export type ApbdesaRevenue = {
+  subdistrict: string;
+  village: string;
+  funding_source: ApbdesaFundingSource;
+  amount: number;
+};
+
 export type NewApbdesaRecord = {
   spc_number: string;
   spc_date: string;
@@ -377,6 +384,8 @@ const assignmentAttachmentTypes: Record<string, string> = {
 };
 const apbdesaRecordFields =
   "id,submitted_by,spc_number,spc_date,subdistrict,village,funding_sources,spc_path,spc_name,note,created_at";
+const apbdesaRevenueFields =
+  "subdistrict,village,funding_source,amount";
 const apbdesaSpcBucket = "apbdesa-spc-documents";
 const announcementImageTypes: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -599,7 +608,25 @@ export async function fetchApbdesaRecords(): Promise<ApbdesaRecord[]> {
   );
 }
 
-export async function createApbdesaRecord(record: NewApbdesaRecord): Promise<void> {
+export async function fetchApbdesaRevenues(): Promise<ApbdesaRevenue[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("apbdesa_revenues")
+    .select(apbdesaRevenueFields)
+    .order("subdistrict")
+    .order("village")
+    .order("funding_source");
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function createApbdesaRecord(
+  record: NewApbdesaRecord,
+  revenues: ApbdesaRevenue[],
+): Promise<void> {
   if (!supabase) {
     throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
   }
@@ -608,9 +635,17 @@ export async function createApbdesaRecord(record: NewApbdesaRecord): Promise<voi
   if (userError) throw userError;
   if (!userData.user) throw new Error("Silakan masuk untuk menginput APBDesa.");
 
-  const { error } = await supabase
-    .from("apbdesa_records")
-    .insert({ ...record, submitted_by: userData.user.id });
+  const { error } = await supabase.rpc("create_apbdesa_record", {
+    p_spc_number: record.spc_number,
+    p_spc_date: record.spc_date,
+    p_subdistrict: record.subdistrict,
+    p_village: record.village,
+    p_funding_sources: record.funding_sources,
+    p_spc_path: record.spc_path,
+    p_spc_name: record.spc_name,
+    p_note: record.note,
+    p_revenues: revenues,
+  });
   if (error) throw error;
 }
 

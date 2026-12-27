@@ -68,6 +68,74 @@ create table if not exists public.assignments (
   )
 );
 
+create or replace function public.is_valid_apbdesa_funding_sources(p_funding_sources jsonb)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_funding_sources is null
+      then false
+    when pg_catalog.jsonb_typeof(p_funding_sources) <> 'array'
+      then false
+    when pg_catalog.jsonb_array_length(p_funding_sources) = 0
+      then false
+    else
+      not exists (
+        select 1
+        from pg_catalog.jsonb_array_elements(p_funding_sources) as item
+        where pg_catalog.jsonb_typeof(item) <> 'object'
+          or item->>'source' is null
+          or item->>'source' not in ('PAD', 'ADD', 'DDS', 'PBH', 'PBP', 'PDL')
+          or pg_catalog.jsonb_typeof(item->'amount') <> 'number'
+          or case
+            when pg_catalog.jsonb_typeof(item->'amount') = 'number'
+              then (item->>'amount')::numeric <= 0
+            else false
+          end
+      )
+      and pg_catalog.jsonb_array_length(p_funding_sources) = (
+        select count(distinct item->>'source')
+        from pg_catalog.jsonb_array_elements(p_funding_sources) as item
+      )
+  end;
+$$;
+
+create or replace function public.is_valid_apbdesa_revenues(p_revenues jsonb)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_revenues is null
+      then false
+    when pg_catalog.jsonb_typeof(p_revenues) <> 'array'
+      then false
+    when pg_catalog.jsonb_array_length(p_revenues) = 0
+      then false
+    else
+      not exists (
+        select 1
+        from pg_catalog.jsonb_array_elements(p_revenues) as item
+        where pg_catalog.jsonb_typeof(item) <> 'object'
+          or item->>'funding_source' is null
+          or item->>'funding_source' not in ('PAD', 'ADD', 'DDS', 'PBH', 'PBP', 'PDL')
+          or pg_catalog.jsonb_typeof(item->'amount') <> 'number'
+          or case
+            when pg_catalog.jsonb_typeof(item->'amount') = 'number'
+              then (item->>'amount')::numeric < 0
+            else false
+          end
+      )
+      and pg_catalog.jsonb_array_length(p_revenues) = (
+        select count(distinct item->>'funding_source')
+        from pg_catalog.jsonb_array_elements(p_revenues) as item
+      )
+  end;
+$$;
+
 create table if not exists public.apbdesa_records (
   id uuid primary key default gen_random_uuid(),
   submitted_by uuid not null references auth.users(id) on delete cascade,
@@ -127,45 +195,173 @@ alter table public.apbdesa_records
   drop constraint if exists apbdesa_records_funding_sources_check;
 alter table public.apbdesa_records
   add constraint apbdesa_records_funding_sources_check
-  check (
-    case
-      when jsonb_typeof(funding_sources) = 'array'
-        then jsonb_array_length(funding_sources) > 0
-      else false
-    end
-    and not exists (
+  check (public.is_valid_apbdesa_funding_sources(funding_sources));
+
+create table if not exists public.apbdesa_revenues (
+  subdistrict text not null check (length(pg_catalog.btrim(subdistrict)) > 0),
+  village text not null check (length(pg_catalog.btrim(village)) > 0),
+  funding_source text not null
+    check (funding_source in ('PAD', 'ADD', 'DDS', 'PBH', 'PBP', 'PDL')),
+  amount bigint not null check (amount >= 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (subdistrict, village, funding_source)
+);
+
+create or replace function public.create_apbdesa_record(
+  p_spc_number text,
+  p_spc_date date,
+  p_subdistrict text,
+  p_village text,
+  p_funding_sources jsonb,
+  p_spc_path text,
+  p_spc_name text,
+  p_note text,
+  p_revenues jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_funding record;
+  v_revenue_item record;
+  v_revenue numeric;
+  v_existing_payout numeric;
+begin
+  if v_user_id is null
+    or not exists (
       select 1
-      from jsonb_array_elements(
-        case
-          when jsonb_typeof(funding_sources) = 'array'
-            then funding_sources
-          else '[]'::jsonb
-        end
-      ) as item
-      where jsonb_typeof(item) <> 'object'
-        or item->>'source' not in ('PAD', 'ADD', 'DDS', 'PBH', 'PBP', 'PDL')
-        or jsonb_typeof(item->'amount') <> 'number'
-        or case
-          when jsonb_typeof(item->'amount') = 'number'
-            then (item->>'amount')::numeric <= 0
-          else true
-        end
-    )
-    and case
-      when jsonb_typeof(funding_sources) = 'array'
-        then jsonb_array_length(funding_sources)
-      else 0
-    end = (
-      select count(distinct item->>'source')
-      from jsonb_array_elements(
-        case
-          when jsonb_typeof(funding_sources) = 'array'
-            then funding_sources
-          else '[]'::jsonb
-        end
-      ) as item
-    )
+      from public.user_roles as user_role
+      where user_role.user_id = v_user_id
+        and user_role.role in ('admin', 'superadmin')
+    ) then
+    raise exception using errcode = '42501', message = 'Hak input APBDesa tidak tersedia.';
+  end if;
+
+  if not public.is_valid_apbdesa_funding_sources(p_funding_sources) then
+    raise exception using errcode = '22023', message = 'Sumber dana pencairan tidak valid.';
+  end if;
+  if not public.is_valid_apbdesa_revenues(p_revenues) then
+    raise exception using errcode = '22023', message = 'Pendapatan desa tidak valid.';
+  end if;
+
+  for v_revenue_item in
+    select
+      revenue->>'funding_source' as source,
+      (revenue->>'amount')::numeric as amount
+    from pg_catalog.jsonb_array_elements(p_revenues) as revenue
+  loop
+    select coalesce(sum((item->>'amount')::numeric), 0)
+    into v_existing_payout
+    from public.apbdesa_records as record
+    cross join lateral pg_catalog.jsonb_array_elements(record.funding_sources) as item
+    where record.subdistrict = p_subdistrict
+      and record.village = p_village
+      and item->>'source' = v_revenue_item.source;
+
+    if v_existing_payout > v_revenue_item.amount then
+      raise exception using errcode = '22023',
+        message = 'Pendapatan desa tidak boleh lebih rendah dari pencairan yang sudah tercatat.';
+    end if;
+  end loop;
+
+  for v_funding in
+    select
+      item->>'source' as source,
+      (item->>'amount')::numeric as amount
+    from pg_catalog.jsonb_array_elements(p_funding_sources) as item
+  loop
+    select (revenue->>'amount')::numeric
+    into v_revenue
+    from pg_catalog.jsonb_array_elements(p_revenues) as revenue
+    where revenue->>'funding_source' = v_funding.source;
+
+    if v_revenue is null then
+      raise exception using errcode = '22023',
+        message = 'Pendapatan untuk sumber dana pencairan belum diisi.';
+    end if;
+
+    select coalesce(sum((item->>'amount')::numeric), 0)
+    into v_existing_payout
+    from public.apbdesa_records as record
+    cross join lateral pg_catalog.jsonb_array_elements(record.funding_sources) as item
+    where record.subdistrict = p_subdistrict
+      and record.village = p_village
+      and item->>'source' = v_funding.source;
+
+    if v_existing_payout + v_funding.amount > v_revenue then
+      raise exception using errcode = '22023',
+        message = 'Pencairan melebihi pendapatan desa.';
+    end if;
+  end loop;
+
+  insert into public.apbdesa_revenues (
+    subdistrict,
+    village,
+    funding_source,
+    amount
+  )
+  select
+    p_subdistrict,
+    p_village,
+    revenue->>'funding_source',
+    (revenue->>'amount')::bigint
+  from pg_catalog.jsonb_array_elements(p_revenues) as revenue
+  on conflict (subdistrict, village, funding_source)
+  do update
+  set amount = excluded.amount,
+      updated_at = pg_catalog.now();
+
+  insert into public.apbdesa_records (
+    submitted_by,
+    spc_number,
+    spc_date,
+    subdistrict,
+    village,
+    funding_sources,
+    spc_path,
+    spc_name,
+    note
+  )
+  values (
+    v_user_id,
+    p_spc_number,
+    p_spc_date,
+    p_subdistrict,
+    p_village,
+    p_funding_sources,
+    p_spc_path,
+    p_spc_name,
+    p_note
   );
+end;
+$$;
+
+revoke all on function public.create_apbdesa_record(
+  text,
+  date,
+  text,
+  text,
+  jsonb,
+  text,
+  text,
+  text,
+  jsonb
+) from public, anon, authenticated;
+grant execute on function public.create_apbdesa_record(
+  text,
+  date,
+  text,
+  text,
+  jsonb,
+  text,
+  text,
+  text,
+  jsonb
+) to authenticated;
 
 alter table public.user_roles
   add column if not exists bpd_member_name text;
@@ -499,6 +695,7 @@ alter table public.poskamling_shifts enable row level security;
 alter table public.posyandu_records enable row level security;
 alter table public.assignments enable row level security;
 alter table public.apbdesa_records enable row level security;
+alter table public.apbdesa_revenues enable row level security;
 alter table public.user_roles enable row level security;
 alter table public.attendance_records enable row level security;
 alter table public.bpd_activities enable row level security;
@@ -554,6 +751,7 @@ drop policy if exists "Users can read assignments" on public.assignments;
 drop policy if exists "Assignment creators can create assignments" on public.assignments;
 drop policy if exists "Public can read APBDesa records" on public.apbdesa_records;
 drop policy if exists "Admins can create APBDesa records" on public.apbdesa_records;
+drop policy if exists "Public can read APBDesa revenues" on public.apbdesa_revenues;
 drop policy if exists "Users can read their own attendance" on public.attendance_records;
 drop policy if exists "Admins can read BPD activities" on public.bpd_activities;
 drop policy if exists "BPD members can submit activities" on public.bpd_activities;
@@ -589,6 +787,8 @@ create policy "Assignment creators can create assignments"
   );
 create policy "Public can read APBDesa records"
   on public.apbdesa_records for select to anon, authenticated using (true);
+create policy "Public can read APBDesa revenues"
+  on public.apbdesa_revenues for select to anon, authenticated using (true);
 create policy "Admins can create APBDesa records"
   on public.apbdesa_records for insert to authenticated
   with check (
@@ -1402,5 +1602,7 @@ grant select, insert on table public.assignments to authenticated;
 revoke all on table public.apbdesa_records from anon, authenticated;
 grant select on table public.apbdesa_records to anon, authenticated;
 grant insert on table public.apbdesa_records to authenticated;
+revoke all on table public.apbdesa_revenues from anon, authenticated;
+grant select on table public.apbdesa_revenues to anon, authenticated;
 
 notify pgrst, 'reload schema';

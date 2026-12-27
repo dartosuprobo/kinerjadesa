@@ -73,6 +73,7 @@ import {
   fetchAssignments,
   fetchAssignableUsers,
   fetchApbdesaRecords,
+  fetchApbdesaRevenues,
   fetchUmkmProducts,
   fetchVillageNews,
   fetchUserRole,
@@ -121,6 +122,7 @@ import {
   type NewAssignment,
   type ApbdesaFundingSource,
   type ApbdesaRecord,
+  type ApbdesaRevenue,
   type NewApbdesaRecord,
   type VillageNews,
 } from "./data";
@@ -4395,7 +4397,7 @@ function PosyanduManager({
       }
       form.reset();
       setEditingRecord(null);
-      setSelectedSubdistrict("");
+      setSelectedSubdistrict("Senori");
       setSelectedVillage("");
       setAbjInspected(0);
       setAbjLarvae(0);
@@ -4439,7 +4441,7 @@ function PosyanduManager({
 
   function cancelEdit() {
     setEditingRecord(null);
-    setSelectedSubdistrict("");
+    setSelectedSubdistrict("Senori");
     setSelectedVillage("");
     setAbjInspected(0);
     setAbjLarvae(0);
@@ -5702,6 +5704,41 @@ const emptyApbdesaFundingAmounts: Record<ApbdesaFundingSource, number> = {
   PDL: 0,
 };
 
+function getApbdesaRevenueAmounts(
+  revenues: ApbdesaRevenue[],
+  subdistrict: string,
+  village: string,
+) {
+  const amounts = { ...emptyApbdesaFundingAmounts };
+  revenues
+    .filter(
+      (item) =>
+        item.subdistrict === subdistrict &&
+        item.village === village,
+    )
+    .forEach((item) => {
+      amounts[item.funding_source] = item.amount;
+    });
+  return amounts;
+}
+
+function getExistingApbdesaPayout(
+  records: ApbdesaRecord[],
+  subdistrict: string,
+  village: string,
+  source: ApbdesaFundingSource,
+) {
+  return records
+    .filter(
+      (record) =>
+        record.subdistrict === subdistrict &&
+        record.village === village,
+    )
+    .flatMap((record) => record.funding_sources)
+    .filter((item) => item.source === source)
+    .reduce((total, item) => total + item.amount, 0);
+}
+
 function getApbdesaTotalAmount(record: ApbdesaRecord) {
   return record.funding_sources.reduce((total, item) => total + item.amount, 0);
 }
@@ -5751,17 +5788,21 @@ function ApbdesaManager({
   onBack: () => void;
 }) {
   const [records, setRecords] = useState<ApbdesaRecord[]>([]);
+  const [revenues, setRevenues] = useState<ApbdesaRevenue[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
-  const [selectedSubdistrict, setSelectedSubdistrict] = useState("");
+  const [selectedSubdistrict, setSelectedSubdistrict] = useState("Senori");
   const [selectedVillage, setSelectedVillage] = useState("");
-  const [filterSubdistrict, setFilterSubdistrict] = useState("");
+  const [filterSubdistrict, setFilterSubdistrict] = useState("Senori");
   const [filterVillage, setFilterVillage] = useState("");
   const [filterSource, setFilterSource] = useState("");
   const [fundingAmounts, setFundingAmounts] = useState<Record<ApbdesaFundingSource, number>>(
+    { ...emptyApbdesaFundingAmounts },
+  );
+  const [revenueAmounts, setRevenueAmounts] = useState<Record<ApbdesaFundingSource, number>>(
     { ...emptyApbdesaFundingAmounts },
   );
   const filteredVillages = data.villages.filter(
@@ -5774,9 +5815,12 @@ function ApbdesaManager({
   useEffect(() => {
     let active = true;
     setLoading(true);
-    fetchApbdesaRecords()
-      .then((items) => {
-        if (active) setRecords(items);
+    Promise.all([fetchApbdesaRecords(), fetchApbdesaRevenues()])
+      .then(([items, revenueItems]) => {
+        if (active) {
+          setRecords(items);
+          setRevenues(revenueItems);
+        }
       })
       .catch((error: unknown) => {
         if (active) setErrorMessage(`Data APBDesa gagal dimuat: ${getErrorMessage(error)}`);
@@ -5788,6 +5832,16 @@ function ApbdesaManager({
       active = false;
     };
   }, [refreshKey]);
+
+  useEffect(() => {
+    setRevenueAmounts(
+      getApbdesaRevenueAmounts(
+        revenues,
+        selectedSubdistrict,
+        selectedVillage,
+      ),
+    );
+  }, [revenues, selectedSubdistrict, selectedVillage]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -5808,6 +5862,16 @@ function ApbdesaManager({
       const amount = Number(formData.get(`funding_amount_${source}`) ?? 0);
       return !Number.isFinite(amount) || amount < 0;
     });
+    const hasInvalidRevenue = apbdesaFundingSources.some((source) => {
+      const amount = Number(formData.get(`revenue_amount_${source}`) ?? 0);
+      const existingPayout = getExistingApbdesaPayout(
+        records,
+        selectedSubdistrict,
+        selectedVillage,
+        source,
+      );
+      return !Number.isFinite(amount) || amount < existingPayout;
+    });
 
     if (
       !selectedSubdistrict ||
@@ -5815,6 +5879,7 @@ function ApbdesaManager({
       !spcNumber ||
       !spcDate ||
       hasInvalidAmount ||
+      hasInvalidRevenue ||
       funding_sources.length === 0 ||
       !spcFile
     ) {
@@ -5823,6 +5888,24 @@ function ApbdesaManager({
     }
     if (spcDate > getJakartaDateString()) {
       setErrorMessage("Tanggal SPC tidak boleh berada di masa depan.");
+      return;
+    }
+    const exceedingSource = funding_sources.find((item) => {
+      const existingPayout = getExistingApbdesaPayout(
+        records,
+        selectedSubdistrict,
+        selectedVillage,
+        item.source,
+      );
+      const revenueAmount = Number(
+        formData.get(`revenue_amount_${item.source}`) ?? 0,
+      );
+      return existingPayout + item.amount > revenueAmount;
+    });
+    if (exceedingSource) {
+      setErrorMessage(
+        `Pencairan ${exceedingSource.source} melebihi pendapatan desa untuk sumber dana tersebut.`,
+      );
       return;
     }
     const duplicate = records.some(
@@ -5854,12 +5937,19 @@ function ApbdesaManager({
         spc_name: uploadedSpc.name,
         note,
       };
-      await createApbdesaRecord(record);
+      const revenueRecords: ApbdesaRevenue[] = apbdesaFundingSources.map((source) => ({
+        subdistrict: selectedSubdistrict,
+        village: selectedVillage,
+        funding_source: source,
+        amount: Number(formData.get(`revenue_amount_${source}`) ?? 0),
+      }));
+      await createApbdesaRecord(record, revenueRecords);
       saved = true;
       form.reset();
-      setSelectedSubdistrict("");
+      setSelectedSubdistrict("Senori");
       setSelectedVillage("");
       setFundingAmounts({ ...emptyApbdesaFundingAmounts });
+      setRevenueAmounts({ ...emptyApbdesaFundingAmounts });
       setRefreshKey((current) => current + 1);
       setSuccessMessage("Data APBDesa dan SPC berhasil disimpan.");
     } catch (error: unknown) {
@@ -5882,14 +5972,27 @@ function ApbdesaManager({
     (!filterVillage || record.village === filterVillage) &&
     (!filterSource || record.funding_sources.some((item) => item.source === filterSource))
   ));
-  const sourceTotals = apbdesaFundingSources.map((source) => ({
-    source,
-    amount: filteredRecords
-      .flatMap((record) => record.funding_sources)
-      .filter((item) => item.source === source)
-      .reduce((total, item) => total + item.amount, 0),
-  }));
-  const chartMaximum = Math.max(...sourceTotals.map((item) => item.amount), 1);
+  const villageTotals = Array.from(
+    filteredRecords.reduce((totals, record) => {
+      const key = `${record.subdistrict}|${record.village}`;
+      const current = totals.get(key) ?? {
+        key,
+        subdistrict: record.subdistrict,
+        village: record.village,
+        amount: 0,
+      };
+      current.amount += getApbdesaTotalAmount(record);
+      totals.set(key, current);
+      return totals;
+    }, new Map<string, {
+      key: string;
+      subdistrict: string;
+      village: string;
+      amount: number;
+    }>()),
+    ([, item]) => item,
+  ).sort((first, second) => second.amount - first.amount);
+  const chartMaximum = Math.max(...villageTotals.map((item) => item.amount), 1);
   const totalAmount = filteredRecords.reduce(
     (total, record) => total + getApbdesaTotalAmount(record),
     0,
@@ -5964,25 +6067,61 @@ function ApbdesaManager({
               </label>
             </div>
             <div className="apbdesa-funding-grid">
-              {apbdesaFundingSources.map((source) => (
-                <label className="announcement-field" key={source}>
-                  <span>{source}</span>
-                  <input
-                    name={`funding_amount_${source}`}
-                    type="number"
-                    min="0"
-                    step="1"
-                    value={fundingAmounts[source]}
-                    onChange={(event) => {
-                      const value = Number(event.target.value);
-                      setFundingAmounts((current) => ({
-                        ...current,
-                        [source]: Number.isFinite(value) ? value : 0,
-                      }));
-                    }}
-                  />
-                </label>
-              ))}
+              {apbdesaFundingSources.map((source) => {
+                const existingPayout = getExistingApbdesaPayout(
+                  records,
+                  selectedSubdistrict,
+                  selectedVillage,
+                  source,
+                );
+                const availableIncome = Math.max(
+                  0,
+                  revenueAmounts[source] - existingPayout,
+                );
+                return (
+                  <div className="apbdesa-funding-card" key={source}>
+                    <strong>{source}</strong>
+                    <label className="announcement-field">
+                      <span>Pendapatan desa</span>
+                      <input
+                        name={`revenue_amount_${source}`}
+                        type="number"
+                        min={existingPayout}
+                        step="1"
+                        value={revenueAmounts[source]}
+                        onChange={(event) => {
+                          const value = Number(event.target.value);
+                          setRevenueAmounts((current) => ({
+                            ...current,
+                            [source]: Number.isFinite(value) ? value : 0,
+                          }));
+                        }}
+                      />
+                    </label>
+                    <label className="announcement-field">
+                      <span>Pencairan SPC</span>
+                      <input
+                        name={`funding_amount_${source}`}
+                        type="number"
+                        min="0"
+                        max={availableIncome}
+                        step="1"
+                        value={fundingAmounts[source]}
+                        onChange={(event) => {
+                          const value = Number(event.target.value);
+                          setFundingAmounts((current) => ({
+                            ...current,
+                            [source]: Number.isFinite(value) ? value : 0,
+                          }));
+                        }}
+                      />
+                    </label>
+                    <small>
+                      Sisa pendapatan: {formatRupiah(availableIncome)}
+                    </small>
+                  </div>
+                );
+              })}
               <label className="announcement-field apbdesa-total-field">
                 <span>Jumlah otomatis</span>
                 <output>{formatRupiah(fundingTotal)}</output>
@@ -6018,13 +6157,13 @@ function ApbdesaManager({
 
       <section className="section-block apbdesa-chart-panel">
         <div className="section-heading">
-          <div><span className="section-eyebrow">GRAFIK PENCAIRAN</span><h2>Pencairan per sumber dana</h2></div>
+          <div><span className="section-eyebrow">GRAFIK PENCAIRAN</span><h2>Pencairan per desa</h2></div>
           <span className="apbdesa-chart-total">{formatRupiah(totalAmount)}</span>
         </div>
         <div className="apbdesa-chart">
-          {sourceTotals.map((item) => (
-            <div className="apbdesa-chart-row" key={item.source}>
-              <span>{item.source}</span>
+          {villageTotals.map((item) => (
+            <div className="apbdesa-chart-row" key={item.key}>
+              <span>{item.village}</span>
               <div className="apbdesa-chart-track">
                 <i style={{ width: `${item.amount > 0 ? Math.max((item.amount / chartMaximum) * 100, 3) : 0}%` }} />
               </div>
