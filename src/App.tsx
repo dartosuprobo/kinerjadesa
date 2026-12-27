@@ -43,6 +43,7 @@ import {
   createAnnouncement,
   createPoskamlingShift,
   createPosyanduRecord,
+  createAssignment,
   createUmkmProduct,
   createVillageNews,
   deleteBpdActivityDocument,
@@ -50,6 +51,7 @@ import {
   deleteAnnouncement,
   deletePoskamlingShift,
   deletePosyanduRecord,
+  deleteAssignmentAttachment,
   deleteAnnouncementFile,
   deleteAnnouncementImage,
   deleteUmkmProduct,
@@ -66,6 +68,8 @@ import {
   fetchDashboardData,
   fetchPoskamlingShifts,
   fetchPosyanduRecords,
+  fetchAssignments,
+  fetchAssignableUsers,
   fetchUmkmProducts,
   fetchVillageNews,
   fetchUserRole,
@@ -79,9 +83,13 @@ import {
   uploadVillageNewsImage,
   uploadAnnouncementFile,
   uploadAnnouncementImage,
+  uploadAssignmentAttachment,
   updateAnnouncement,
   updatePoskamlingShift,
   updatePosyanduRecord,
+  startAssignment,
+  submitAssignment,
+  reviewAssignment,
   updateUmkmProduct,
   updateVillageNews,
   type Announcement,
@@ -103,6 +111,10 @@ import {
   type PoskamlingShift,
   type PosyanduRecord,
   type NewPosyanduRecord,
+  type Assignment,
+  type AssignableUser,
+  type AssignmentStatus,
+  type NewAssignment,
   type VillageNews,
 } from "./data";
 import { aparaturRecords } from "./aparaturData";
@@ -275,7 +287,7 @@ function getPosyanduSpmClassification(readyCount: number) {
 
 const moduleDescriptions: Record<string, string> = {
   Absensi: "Pantau kehadiran aparatur dan isi presensi harian.",
-  Penugasan: "Lihat tugas aktif, tenggat, dan progres pekerjaan desa.",
+  Penugasan: "Berikan tugas, kirim hasil, dan lakukan tindak lanjut revisi atau selesai.",
   Pengumuman: "Informasi terbaru dan agenda penting untuk seluruh warga.",
   Berita: "Cerita, kabar, dan kegiatan terbaru dari wilayah Tuban.",
   Pengguna: "Tambah pengguna dan tetapkan peran akun.",
@@ -366,6 +378,8 @@ function isUserRole(value: string): value is UserRole {
     value === "user" ||
     value === "admin" ||
     value === "superadmin" ||
+    value === "kepala_desa" ||
+    value === "sekretaris_desa" ||
     value === "bpd" ||
     value === "aparatur"
   );
@@ -626,6 +640,16 @@ function App() {
             <PosyanduManager
               canManage={authRole === "admin" || authRole === "superadmin"}
               data={data}
+              onBack={() => chooseModule("Beranda")}
+            />
+          ) : activeModule === "Penugasan" ? (
+            <AssignmentManager
+              authRole={authRole}
+              userId={authUser?.id ?? null}
+              onLogin={() => {
+                setLoginMessage("");
+                setLoginOpen(true);
+              }}
               onBack={() => chooseModule("Beranda")}
             />
           ) : activeModule === "Absensi" ? (
@@ -2083,6 +2107,8 @@ function UserManagement({ onBack }: { onBack: () => void }) {
               <option value="user">Pengguna</option>
               <option value="admin">Admin</option>
               <option value="superadmin">Superadmin</option>
+              <option value="kepala_desa">Kepala Desa</option>
+              <option value="sekretaris_desa">Sekretaris Desa</option>
               <option value="bpd">Anggota BPD</option>
               <option value="aparatur">Aparatur</option>
             </select>
@@ -5195,6 +5221,452 @@ function PosyanduManager({
       <button className="pkk-back-button" type="button" onClick={onBack}>
         Kembali ke beranda <ArrowRight size={15} />
       </button>
+    </div>
+  );
+}
+
+const assignmentStatusLabels: Record<AssignmentStatus, string> = {
+  pending: "Menunggu",
+  in_progress: "Sedang dikerjakan",
+  submitted: "Menunggu peninjauan",
+  revision: "Perlu revisi",
+  completed: "Selesai",
+};
+
+const assignmentRoleLabels: Record<UserRole, string> = {
+  user: "Pengguna",
+  admin: "Admin",
+  superadmin: "Superadmin",
+  kepala_desa: "Kepala Desa",
+  sekretaris_desa: "Sekretaris Desa",
+  bpd: "Anggota BPD",
+  aparatur: "Aparatur",
+};
+
+function AssignmentManager({
+  authRole,
+  userId,
+  onLogin,
+  onBack,
+}: {
+  authRole: UserRole;
+  userId: string | null;
+  onLogin: () => void;
+  onBack: () => void;
+}) {
+  const [assignments, setAssignments] = useState<Assignment[]>([]);
+  const [assignableUsers, setAssignableUsers] = useState<AssignableUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [completionTarget, setCompletionTarget] = useState<Assignment | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<Assignment | null>(null);
+  const [reviewStatus, setReviewStatus] = useState<"revision" | "completed">("completed");
+  const canCreate = [
+    "admin",
+    "superadmin",
+    "kepala_desa",
+    "sekretaris_desa",
+  ].includes(authRole);
+
+  useEffect(() => {
+    let active = true;
+    if (!userId) {
+      setLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setLoading(true);
+    fetchAssignments()
+      .then((items) => {
+        if (active) setAssignments(items);
+      })
+      .catch((error: unknown) => {
+        if (active) setErrorMessage(`Penugasan gagal dimuat: ${getErrorMessage(error)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [refreshKey, userId]);
+
+  useEffect(() => {
+    if (!canCreate) return;
+    let active = true;
+    fetchAssignableUsers()
+      .then((users) => {
+        if (active) setAssignableUsers(users);
+      })
+      .catch((error: unknown) => {
+        if (active) setErrorMessage(`Daftar penerima tugas gagal dimuat: ${getErrorMessage(error)}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [canCreate]);
+
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const assigneeId = String(formData.get("assignee_id") ?? "");
+    const assignee = assignableUsers.find((user) => user.user_id === assigneeId);
+    const assignedAt = String(formData.get("assigned_at") ?? "");
+    const dueDate = String(formData.get("due_date") ?? "");
+    const title = String(formData.get("title") ?? "").trim();
+    const description = String(formData.get("description") ?? "").trim();
+    const attachmentValue = formData.get("attachment");
+    const attachmentFile =
+      attachmentValue instanceof File && attachmentValue.size > 0
+        ? attachmentValue
+        : null;
+
+    if (!assignee || !assignedAt || !dueDate || !title || !description) {
+      setErrorMessage("Lengkapi penerima, tanggal, judul, dan uraian penugasan.");
+      return;
+    }
+    if (dueDate < assignedAt) {
+      setErrorMessage("Tanggal selesai tidak boleh lebih awal dari tanggal penugasan.");
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    let uploadedAttachment: { path: string; name: string } | null = null;
+    let saved = false;
+    try {
+      if (attachmentFile) {
+        uploadedAttachment = await uploadAssignmentAttachment(attachmentFile);
+      }
+      const assignment: NewAssignment = {
+        assignee_id: assignee.user_id,
+        assignee_name: assignee.display_name,
+        title,
+        description,
+        assigned_at: assignedAt,
+        due_date: dueDate,
+        attachment_path: uploadedAttachment?.path ?? null,
+        attachment_name: uploadedAttachment?.name ?? null,
+      };
+      await createAssignment(assignment);
+      saved = true;
+      form.reset();
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage("Penugasan berhasil dikirim.");
+    } catch (error: unknown) {
+      let message = `Penugasan gagal dibuat: ${getErrorMessage(error)}`;
+      if (uploadedAttachment && !saved) {
+        try {
+          await deleteAssignmentAttachment(uploadedAttachment.path);
+        } catch (cleanupError: unknown) {
+          message += ` Lampiran gagal dibersihkan: ${getErrorMessage(cleanupError)}`;
+        }
+      }
+      setErrorMessage(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleStart(assignment: Assignment) {
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      await startAssignment(assignment.id);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage("Penugasan telah dimulai.");
+    } catch (error: unknown) {
+      setErrorMessage(`Penugasan gagal dimulai: ${getErrorMessage(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCompletion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!completionTarget) return;
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const completionNote = String(formData.get("completion_note") ?? "").trim();
+    const attachmentValue = formData.get("completion_attachment");
+    const attachmentFile =
+      attachmentValue instanceof File && attachmentValue.size > 0
+        ? attachmentValue
+        : null;
+    if (!completionNote) {
+      setErrorMessage("Uraian hasil penugasan wajib diisi.");
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    let uploadedAttachment: { path: string; name: string } | null = null;
+    let saved = false;
+    try {
+      if (attachmentFile) {
+        uploadedAttachment = await uploadAssignmentAttachment(attachmentFile);
+      }
+      await submitAssignment(
+        completionTarget.id,
+        completionNote,
+        uploadedAttachment?.path ?? null,
+        uploadedAttachment?.name ?? null,
+      );
+      saved = true;
+      setCompletionTarget(null);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage("Hasil penugasan dikirim untuk ditinjau.");
+    } catch (error: unknown) {
+      let message = `Hasil penugasan gagal dikirim: ${getErrorMessage(error)}`;
+      if (uploadedAttachment && !saved) {
+        try {
+          await deleteAssignmentAttachment(uploadedAttachment.path);
+        } catch (cleanupError: unknown) {
+          message += ` Lampiran gagal dibersihkan: ${getErrorMessage(cleanupError)}`;
+        }
+      }
+      setErrorMessage(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!reviewTarget) return;
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const feedbackNote = String(formData.get("feedback_note") ?? "").trim();
+    if (reviewStatus === "revision" && !feedbackNote) {
+      setErrorMessage("Uraian revisi wajib diisi.");
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      await reviewAssignment(reviewTarget.id, reviewStatus, feedbackNote);
+      setReviewTarget(null);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage(
+        reviewStatus === "completed"
+          ? "Penugasan ditandai selesai."
+          : "Revisi dikirim kepada pelaksana.",
+      );
+    } catch (error: unknown) {
+      setErrorMessage(`Peninjauan gagal disimpan: ${getErrorMessage(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!userId) {
+    return (
+      <div className="module-page">
+        <div className="module-breadcrumb"><button onClick={onBack}>Beranda</button><ChevronRight size={14} /><strong>Penugasan</strong></div>
+        <section className="module-welcome assignment-welcome">
+          <div className="module-welcome-copy">
+            <span className="section-eyebrow">PENUGASAN DESA</span>
+            <h1>Penugasan</h1>
+            <p>Masuk untuk melihat tugas, mengirim hasil, dan meninjau umpan balik.</p>
+          </div>
+          <div className="module-art"><span><BriefcaseBusiness size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+        </section>
+        <div className="assignment-login">
+          <LockKeyhole size={22} />
+          <h2>Masuk diperlukan</h2>
+          <p>Silakan masuk untuk mengakses penugasan akun Anda.</p>
+          <button type="button" onClick={onLogin}>Masuk <ArrowRight size={15} /></button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="module-page">
+      <div className="module-breadcrumb"><button onClick={onBack}>Beranda</button><ChevronRight size={14} /><strong>Penugasan</strong></div>
+      <section className="module-welcome assignment-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">PENUGASAN DESA</span>
+          <h1>Penugasan</h1>
+          <p>Berikan tugas, pantau progres, kirim hasil, dan lakukan tindak lanjut revisi atau selesai.</p>
+          <div className="module-date"><CalendarDays size={15} /> Peran: {assignmentRoleLabels[authRole]}</div>
+        </div>
+        <div className="module-art"><span><BriefcaseBusiness size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      {canCreate && (
+        <section className="announcement-editor assignment-editor">
+          <div className="announcement-editor-heading">
+            <span className="module-info-icon"><BriefcaseBusiness size={17} /></span>
+            <div><h2>Buat penugasan</h2><p>Pilih penerima tugas, tenggat waktu, uraian, dan lampiran.</p></div>
+          </div>
+          <form className="announcement-form" onSubmit={handleCreate}>
+            <div className="assignment-form-grid">
+              <label className="announcement-field">
+                <span>Penerima tugas</span>
+                <select name="assignee_id" defaultValue="" required>
+                  <option value="" disabled>Pilih penerima tugas</option>
+                  {assignableUsers.map((user) => (
+                    <option value={user.user_id} key={user.user_id}>
+                      {user.display_name} · {assignmentRoleLabels[user.role]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="announcement-field">
+                <span>Judul penugasan</span>
+                <input name="title" type="text" maxLength={150} placeholder="Contoh: Penyusunan laporan bulanan" required />
+              </label>
+              <label className="announcement-field">
+                <span>Tanggal penugasan</span>
+                <input name="assigned_at" type="date" defaultValue={getJakartaDateString()} required />
+              </label>
+              <label className="announcement-field">
+                <span>Tanggal selesai</span>
+                <input name="due_date" type="date" defaultValue={getJakartaDateString()} required />
+              </label>
+            </div>
+            <label className="announcement-field">
+              <span>Uraian penugasan</span>
+              <textarea name="description" rows={4} maxLength={3000} placeholder="Tuliskan tugas, hasil yang diharapkan, dan informasi penting..." required />
+            </label>
+            <label className="announcement-field">
+              <span>Berkas lampiran (opsional)</span>
+              <input name="attachment" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" />
+              <small className="announcement-hint">PDF, DOC, DOCX, XLS, XLSX, JPG, atau PNG · maksimal 10 MB</small>
+            </label>
+            {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+            {successMessage && <div className="announcement-success" role="status">{successMessage}</div>}
+            <button className="announcement-submit" type="submit" disabled={saving || !supabase}>
+              {saving ? "Mengirim..." : "Kirim penugasan"}
+              {!saving && <ArrowRight size={16} />}
+            </button>
+          </form>
+        </section>
+      )}
+
+      <section className="section-block assignment-list-panel">
+        <div className="section-heading">
+          <div><span className="section-eyebrow">DAFTAR TUGAS</span><h2>Penugasan saya</h2></div>
+          <button className="text-action" type="button" onClick={() => setRefreshKey((current) => current + 1)} disabled={loading}>
+            Muat ulang
+          </button>
+        </div>
+        {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+        {successMessage && <div className="announcement-success" role="status">{successMessage}</div>}
+        {loading ? (
+          <div className="loading-line">Memuat penugasan...</div>
+        ) : assignments.length > 0 ? (
+          <div className="assignment-list">
+            {assignments.map((assignment) => {
+              const isAssignee = assignment.assignee_id === userId;
+              const isCreator = assignment.created_by === userId;
+              return (
+                <article className="assignment-card" key={assignment.id}>
+                  <div className="assignment-card-heading">
+                    <div>
+                      <span className={`assignment-status ${assignment.status}`}>
+                        {assignmentStatusLabels[assignment.status]}
+                      </span>
+                      <h3>{assignment.title}</h3>
+                      <small>
+                        Untuk {assignment.assignee_name} · {formatDate(assignment.assigned_at)}–{formatDate(assignment.due_date)}
+                      </small>
+                    </div>
+                  </div>
+                  <p className="assignment-description">{assignment.description}</p>
+                  {assignment.attachment_url && (
+                    <a className="announcement-attachment" href={assignment.attachment_url} target="_blank" rel="noopener noreferrer">
+                      <FileText size={14} /> {assignment.attachment_name || "Buka lampiran"}
+                    </a>
+                  )}
+                  {assignment.completion_note && (
+                    <div className="assignment-feedback-box">
+                      <strong>Hasil pelaksana</strong>
+                      <p>{assignment.completion_note}</p>
+                      {assignment.completion_attachment_url && (
+                        <a className="announcement-attachment" href={assignment.completion_attachment_url} target="_blank" rel="noopener noreferrer">
+                          <FileText size={14} /> {assignment.completion_attachment_name || "Buka hasil"}
+                        </a>
+                      )}
+                    </div>
+                  )}
+                  {assignment.feedback_note && (
+                    <div className={`assignment-feedback-box ${assignment.status === "revision" ? "revision" : ""}`}>
+                      <strong>{assignment.status === "revision" ? "Catatan revisi" : "Umpan balik pemberi tugas"}</strong>
+                      <p>{assignment.feedback_note}</p>
+                    </div>
+                  )}
+                  {isAssignee && assignment.status === "pending" && (
+                    <button className="assignment-action" type="button" onClick={() => handleStart(assignment)} disabled={saving}>
+                      Mulai mengerjakan <ArrowRight size={14} />
+                    </button>
+                  )}
+                  {isAssignee && (assignment.status === "in_progress" || assignment.status === "revision") && (
+                    <button className="assignment-action" type="button" onClick={() => setCompletionTarget(assignment)} disabled={saving}>
+                      {assignment.status === "revision" ? "Kirim revisi" : "Kirim hasil"} <ArrowRight size={14} />
+                    </button>
+                  )}
+                  {isCreator && assignment.status === "submitted" && (
+                    <div className="assignment-review-actions">
+                      <button type="button" onClick={() => { setReviewTarget(assignment); setReviewStatus("revision"); }} disabled={saving}>
+                        Minta revisi
+                      </button>
+                      <button type="button" className="complete" onClick={() => { setReviewTarget(assignment); setReviewStatus("completed"); }} disabled={saving}>
+                        Tandai selesai
+                      </button>
+                    </div>
+                  )}
+                  {completionTarget?.id === assignment.id && (
+                    <form className="assignment-inline-form" onSubmit={handleCompletion}>
+                      <label className="announcement-field">
+                        <span>Uraian hasil penugasan</span>
+                        <textarea name="completion_note" rows={4} maxLength={3000} placeholder="Tuliskan hasil, kesimpulan, atau perubahan yang telah dilakukan..." required />
+                      </label>
+                      <label className="announcement-field">
+                        <span>Berkas hasil (opsional)</span>
+                        <input name="completion_attachment" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" />
+                      </label>
+                      <div className="assignment-inline-actions">
+                        <button type="button" onClick={() => setCompletionTarget(null)} disabled={saving}>Batal</button>
+                        <button type="submit" disabled={saving}>{saving ? "Mengirim..." : "Kirim hasil"}</button>
+                      </div>
+                    </form>
+                  )}
+                  {reviewTarget?.id === assignment.id && (
+                    <form className="assignment-inline-form" onSubmit={handleReview}>
+                      <label className="announcement-field">
+                        <span>{reviewStatus === "revision" ? "Uraian revisi" : "Umpan balik penyelesaian"}</span>
+                        <textarea name="feedback_note" rows={3} maxLength={1500} placeholder={reviewStatus === "revision" ? "Tuliskan bagian yang perlu diperbaiki..." : "Tuliskan kesimpulan atau catatan penyelesaian..."} required={reviewStatus === "revision"} />
+                      </label>
+                      <div className="assignment-inline-actions">
+                        <button type="button" onClick={() => setReviewTarget(null)} disabled={saving}>Batal</button>
+                        <button type="submit" disabled={saving}>
+                          {saving ? "Menyimpan..." : reviewStatus === "revision" ? "Kirim revisi" : "Tandai selesai"}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <EmptyState label="Belum ada penugasan untuk akun ini." />
+        )}
+      </section>
     </div>
   );
 }

@@ -378,6 +378,36 @@ h1, h2, h3, p { margin-top: 0; }
 .pkk-activity-card p { margin: 0 0 9px; color: #748179; font-size: 9px; line-height: 1.55; }
 .pkk-activity-location { display: flex; align-items: center; gap: 4px; color: #96a39b; font-size: 8px; }
 .pkk-back-button { align-self: flex-start; display: flex; gap: 7px; align-items: center; margin-top: 15px; border: 0; border-radius: 6px; padding: 9px 12px; color: #fff; background: #37694f; font-size: 9px; }
+.assignment-welcome { background: linear-gradient(110deg, #244f42, #56836a); }
+.assignment-editor, .assignment-list-panel { margin-top: 16px; }
+.assignment-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.assignment-login { min-height: 230px; display: flex; flex-direction: column; justify-content: center; align-items: center; margin-top: 16px; padding: 25px; border: 1px dashed #dfe7e0; border-radius: 12px; color: #668471; background: #fbfcfb; text-align: center; }
+.assignment-login h2 { margin: 12px 0 5px; color: #35463b; font: 700 15px var(--serif); }
+.assignment-login p { margin: 0 0 14px; color: #94a097; font-size: 9px; }
+.assignment-login button { display: flex; align-items: center; gap: 6px; border: 0; border-radius: 7px; padding: 9px 12px; color: #fff; background: #37694f; font-size: 9px; }
+.assignment-list { display: flex; flex-direction: column; gap: 10px; }
+.assignment-card { padding: 14px; border: 1px solid #e7eee8; border-radius: 10px; background: #fff; }
+.assignment-card-heading { display: flex; justify-content: space-between; gap: 10px; }
+.assignment-card-heading h3 { margin: 8px 0 4px; color: #35463b; font: 700 13px var(--serif); }
+.assignment-card-heading small { color: #96a39b; font-size: 8px; }
+.assignment-status { display: inline-flex; padding: 4px 7px; border-radius: 6px; color: #815b32; background: #fbf5eb; font-size: 8px; font-weight: 700; }
+.assignment-status.in_progress { color: #4f6f8b; background: #edf4f8; }
+.assignment-status.submitted { color: #7a6b38; background: #faf6e8; }
+.assignment-status.revision { color: #9a5c51; background: #faeeeb; }
+.assignment-status.completed { color: #4a7957; background: #edf5ef; }
+.assignment-description { margin: 10px 0; color: #748179; font-size: 9px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assignment-feedback-box { margin-top: 10px; padding: 10px; border-left: 3px solid #87ad93; border-radius: 7px; background: #f7faf7; }
+.assignment-feedback-box.revision { border-left-color: #b87365; background: #fcf7f5; }
+.assignment-feedback-box strong { color: #52665a; font-size: 9px; }
+.assignment-feedback-box p { margin: 5px 0 0; color: #748179; font-size: 9px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.assignment-action { display: flex; align-items: center; gap: 6px; margin-top: 11px; border: 0; border-radius: 7px; padding: 8px 10px; color: #fff; background: #37694f; font-size: 9px; }
+.assignment-review-actions { display: flex; justify-content: flex-end; gap: 7px; margin-top: 11px; }
+.assignment-review-actions button { border: 1px solid #dce6df; border-radius: 7px; padding: 7px 9px; color: #9a5c51; background: #fff; font-size: 8px; }
+.assignment-review-actions button.complete { color: #4a7957; }
+.assignment-inline-form { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; padding: 12px; border: 1px solid #e4ebe6; border-radius: 9px; background: #f8faf8; }
+.assignment-inline-actions { display: flex; justify-content: flex-end; gap: 7px; }
+.assignment-inline-actions button { border: 1px solid #dce6df; border-radius: 7px; padding: 7px 10px; color: #52665a; background: #fff; font-size: 8px; }
+.assignment-inline-actions button[type="submit"] { border-color: #37694f; color: #fff; background: #37694f; }
 .posyandu-welcome { background: linear-gradient(110deg, #244f42, #56836a); }
 .posyandu-editor { margin-top: 16px; }
 .posyandu-location-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -734,6 +764,9 @@ h1, h2, h3, p { margin-top: 0; }
   .posyandu-recap-controls { grid-template-columns: 1fr; }
   .posyandu-recap-actions { flex-direction: column; align-items: stretch; }
   .posyandu-record-heading { flex-direction: column; }
+  .assignment-form-grid { grid-template-columns: 1fr; gap: 8px; }
+  .assignment-review-actions { flex-direction: column; align-items: stretch; }
+  .assignment-inline-actions { flex-direction: column-reverse; align-items: stretch; }
   .aparatur-stats { gap: 6px; margin: 10px 0; }
   .aparatur-stat-card { flex-direction: column; align-items: flex-start; gap: 6px; padding: 9px; }
   .aparatur-stat-icon { width: 27px; height: 27px; }

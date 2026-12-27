@@ -3,7 +3,15 @@ create extension if not exists pgcrypto;
 create table if not exists public.user_roles (
   user_id uuid primary key references auth.users(id) on delete cascade,
   role text not null default 'user'
-    check (role in ('user', 'admin', 'superadmin', 'bpd', 'aparatur')),
+    check (role in (
+      'user',
+      'admin',
+      'superadmin',
+      'kepala_desa',
+      'sekretaris_desa',
+      'bpd',
+      'aparatur'
+    )),
   created_at timestamptz not null default now()
 );
 
@@ -30,6 +38,36 @@ create table if not exists public.posyandu_records (
   unique (subdistrict, village, pos_name, reporting_month)
 );
 
+create table if not exists public.assignments (
+  id uuid primary key default gen_random_uuid(),
+  created_by uuid not null references auth.users(id) on delete cascade,
+  assignee_id uuid not null references auth.users(id) on delete cascade,
+  assignee_name text not null check (length(pg_catalog.btrim(assignee_name)) > 0),
+  title text not null check (length(pg_catalog.btrim(title)) > 0),
+  description text not null check (length(pg_catalog.btrim(description)) > 0),
+  assigned_at date not null,
+  due_date date not null,
+  attachment_path text,
+  attachment_name text,
+  status text not null default 'pending'
+    check (status in ('pending', 'in_progress', 'submitted', 'revision', 'completed')),
+  completion_note text not null default '',
+  completion_attachment_path text,
+  completion_attachment_name text,
+  feedback_note text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (due_date >= assigned_at),
+  check (
+    (attachment_path is null and attachment_name is null)
+    or (attachment_path is not null and attachment_name is not null)
+  ),
+  check (
+    (completion_attachment_path is null and completion_attachment_name is null)
+    or (completion_attachment_path is not null and completion_attachment_name is not null)
+  )
+);
+
 alter table public.user_roles
   add column if not exists bpd_member_name text;
 alter table public.user_roles
@@ -42,7 +80,15 @@ alter table public.user_roles
   drop constraint if exists user_roles_role_check;
 alter table public.user_roles
   add constraint user_roles_role_check
-  check (role in ('user', 'admin', 'superadmin', 'bpd', 'aparatur'));
+  check (role in (
+    'user',
+    'admin',
+    'superadmin',
+    'kepala_desa',
+    'sekretaris_desa',
+    'bpd',
+    'aparatur'
+  ));
 alter table public.user_roles
   drop constraint if exists user_roles_bpd_member_check;
 alter table public.user_roles
@@ -352,10 +398,34 @@ alter table public.village_news enable row level security;
 alter table public.umkm_products enable row level security;
 alter table public.poskamling_shifts enable row level security;
 alter table public.posyandu_records enable row level security;
+alter table public.assignments enable row level security;
 alter table public.user_roles enable row level security;
 alter table public.attendance_records enable row level security;
 alter table public.bpd_activities enable row level security;
 alter table public.aparatur_activities enable row level security;
+
+create or replace function public.is_assignment_creator()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.user_roles as user_role
+    where user_role.user_id = (select auth.uid())
+      and user_role.role in (
+        'admin',
+        'superadmin',
+        'kepala_desa',
+        'sekretaris_desa'
+      )
+  );
+$$;
+
+revoke all on function public.is_assignment_creator() from public, anon, authenticated;
+grant execute on function public.is_assignment_creator() to authenticated;
 
 drop policy if exists "Public can read Tuban subdistricts" on public.subdistricts;
 drop policy if exists "Public can read Tuban villages" on public.villages;
@@ -380,6 +450,8 @@ drop policy if exists "Public can read Posyandu records" on public.posyandu_reco
 drop policy if exists "Admins can create Posyandu records" on public.posyandu_records;
 drop policy if exists "Admins can update Posyandu records" on public.posyandu_records;
 drop policy if exists "Admins can delete Posyandu records" on public.posyandu_records;
+drop policy if exists "Users can read assignments" on public.assignments;
+drop policy if exists "Assignment creators can create assignments" on public.assignments;
 drop policy if exists "Users can read their own attendance" on public.attendance_records;
 drop policy if exists "Admins can read BPD activities" on public.bpd_activities;
 drop policy if exists "BPD members can submit activities" on public.bpd_activities;
@@ -400,6 +472,19 @@ create policy "Public can read poskamling shifts"
   on public.poskamling_shifts for select to anon, authenticated using (true);
 create policy "Public can read Posyandu records"
   on public.posyandu_records for select to anon, authenticated using (true);
+create policy "Users can read assignments"
+  on public.assignments for select to authenticated
+  using (
+    created_by = (select auth.uid())
+    or assignee_id = (select auth.uid())
+    or (select public.is_assignment_creator())
+  );
+create policy "Assignment creators can create assignments"
+  on public.assignments for insert to authenticated
+  with check (
+    created_by = (select auth.uid())
+    and (select public.is_assignment_creator())
+  );
 create policy "Users can read their own role"
   on public.user_roles for select to authenticated
   using (user_id = (select auth.uid()));
@@ -464,6 +549,136 @@ $$;
 
 revoke all on function public.is_announcement_editor() from public, anon, authenticated;
 grant execute on function public.is_announcement_editor() to authenticated;
+
+create or replace function public.get_assignable_users()
+returns table (
+  user_id uuid,
+  role text,
+  display_name text,
+  email text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    user_role.user_id,
+    user_role.role,
+    coalesce(
+      nullif(pg_catalog.btrim(auth_user.raw_user_meta_data->>'full_name'), ''),
+      split_part(auth_user.email, '@', 1),
+      'Pengguna'
+    ) as display_name,
+    auth_user.email
+  from public.user_roles as user_role
+  join auth.users as auth_user
+    on auth_user.id = user_role.user_id
+  where (select public.is_assignment_creator())
+  order by display_name, auth_user.email;
+$$;
+
+revoke all on function public.get_assignable_users() from public, anon, authenticated;
+grant execute on function public.get_assignable_users() to authenticated;
+
+create or replace function public.start_assignment(p_assignment_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.assignments
+  set status = 'in_progress',
+      updated_at = pg_catalog.now()
+  where id = p_assignment_id
+    and assignee_id = (select auth.uid())
+    and status = 'pending';
+
+  if not found then
+    raise exception using errcode = 'P0001', message = 'Penugasan tidak dapat dimulai.';
+  end if;
+end;
+$$;
+
+revoke all on function public.start_assignment(uuid) from public, anon, authenticated;
+grant execute on function public.start_assignment(uuid) to authenticated;
+
+create or replace function public.submit_assignment(
+  p_assignment_id uuid,
+  p_completion_note text,
+  p_completion_attachment_path text,
+  p_completion_attachment_name text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if nullif(pg_catalog.btrim(p_completion_note), '') is null then
+    raise exception using errcode = 'P0001', message = 'Uraian hasil penugasan wajib diisi.';
+  end if;
+
+  update public.assignments
+  set status = 'submitted',
+      completion_note = pg_catalog.btrim(p_completion_note),
+      completion_attachment_path = p_completion_attachment_path,
+      completion_attachment_name = p_completion_attachment_name,
+      updated_at = pg_catalog.now()
+  where id = p_assignment_id
+    and assignee_id = (select auth.uid())
+    and status in ('pending', 'in_progress', 'revision');
+
+  if not found then
+    raise exception using errcode = 'P0001', message = 'Hasil penugasan tidak dapat dikirim.';
+  end if;
+end;
+$$;
+
+revoke all on function public.submit_assignment(uuid, text, text, text)
+  from public, anon, authenticated;
+grant execute on function public.submit_assignment(uuid, text, text, text)
+  to authenticated;
+
+create or replace function public.review_assignment(
+  p_assignment_id uuid,
+  p_status text,
+  p_feedback_note text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if p_status not in ('revision', 'completed') then
+    raise exception using errcode = 'P0001', message = 'Status peninjauan tidak valid.';
+  end if;
+  if p_status = 'revision'
+    and nullif(pg_catalog.btrim(p_feedback_note), '') is null then
+    raise exception using errcode = 'P0001', message = 'Uraian revisi wajib diisi.';
+  end if;
+
+  update public.assignments
+  set status = p_status,
+      feedback_note = pg_catalog.btrim(p_feedback_note),
+      updated_at = pg_catalog.now()
+  where id = p_assignment_id
+    and created_by = (select auth.uid())
+    and (select public.is_assignment_creator())
+    and status = 'submitted';
+
+  if not found then
+    raise exception using errcode = 'P0001', message = 'Penugasan tidak dapat ditinjau.';
+  end if;
+end;
+$$;
+
+revoke all on function public.review_assignment(uuid, text, text)
+  from public, anon, authenticated;
+grant execute on function public.review_assignment(uuid, text, text)
+  to authenticated;
 
 create policy "Admins can read BPD activities"
   on public.bpd_activities for select to authenticated
@@ -641,6 +856,81 @@ create policy "Admins can delete announcement files"
   using (
     bucket_id = 'announcement-files'
     and (select public.is_announcement_editor())
+  );
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'assignment-files',
+  'assignment-files',
+  false,
+  10485760,
+  array[
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'image/jpeg',
+    'image/png'
+  ]
+)
+on conflict (id) do update
+set name = excluded.name,
+    public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "Assignment participants can read files" on storage.objects;
+drop policy if exists "Assignment users can upload files" on storage.objects;
+drop policy if exists "Assignment users can delete files" on storage.objects;
+
+create policy "Assignment participants can read files"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'assignment-files'
+    and exists (
+      select 1
+      from public.assignments as assignment
+      where (
+        assignment.created_by = (select auth.uid())
+        or assignment.assignee_id = (select auth.uid())
+        or (select public.is_assignment_creator())
+      )
+      and (
+        assignment.attachment_path = storage.objects.name
+        or assignment.completion_attachment_path = storage.objects.name
+      )
+    )
+  );
+create policy "Assignment users can upload files"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'assignment-files'
+    and storage.objects.name like (((select auth.uid())::text) || '/%')
+    and (
+      (select public.is_assignment_creator())
+      or exists (
+        select 1
+        from public.assignments as assignment
+        where assignment.assignee_id = (select auth.uid())
+          and assignment.status in ('pending', 'in_progress', 'revision')
+      )
+    )
+  );
+create policy "Assignment users can delete files"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'assignment-files'
+    and storage.objects.name like (((select auth.uid())::text) || '/%')
+    and (
+      (select public.is_assignment_creator())
+      or exists (
+        select 1
+        from public.assignments as assignment
+        where assignment.assignee_id = (select auth.uid())
+          and assignment.status in ('pending', 'in_progress', 'revision')
+      )
+    )
   );
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -961,5 +1251,7 @@ grant insert, update, delete on table public.poskamling_shifts to authenticated;
 revoke all on table public.posyandu_records from anon, authenticated;
 grant select on table public.posyandu_records to anon, authenticated;
 grant insert, update, delete on table public.posyandu_records to authenticated;
+revoke all on table public.assignments from anon, authenticated;
+grant select, insert on table public.assignments to authenticated;
 
 notify pgrst, 'reload schema';

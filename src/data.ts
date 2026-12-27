@@ -14,7 +14,53 @@ export type Announcement = {
   attachment_name: string | null;
 };
 
-export type UserRole = "user" | "admin" | "superadmin" | "bpd" | "aparatur";
+export type UserRole =
+  | "user"
+  | "admin"
+  | "superadmin"
+  | "kepala_desa"
+  | "sekretaris_desa"
+  | "bpd"
+  | "aparatur";
+
+export type AssignmentStatus =
+  | "pending"
+  | "in_progress"
+  | "submitted"
+  | "revision"
+  | "completed";
+
+export type AssignableUser = {
+  user_id: string;
+  role: UserRole;
+  display_name: string;
+  email: string;
+};
+
+export type NewAssignment = {
+  assignee_id: string;
+  assignee_name: string;
+  title: string;
+  description: string;
+  assigned_at: string;
+  due_date: string;
+  attachment_path: string | null;
+  attachment_name: string | null;
+};
+
+export type Assignment = NewAssignment & {
+  id: string;
+  created_by: string;
+  status: AssignmentStatus;
+  completion_note: string;
+  completion_attachment_path: string | null;
+  completion_attachment_name: string | null;
+  feedback_note: string;
+  created_at: string;
+  updated_at: string;
+  attachment_url: string | null;
+  completion_attachment_url: string | null;
+};
 
 export type BpdMemberProfile = {
   user_id: string;
@@ -286,6 +332,18 @@ const aparaturActivityDocumentBucket = "aparatur-activity-documents";
 const aparaturActivityFields = "id,submitted_by,member_name,village,activity_name,activity_date,description,document_path,created_at";
 const posyanduRecordFields =
   "id,submitted_by,subdistrict,village,pos_name,rw,rt,male_residents,female_residents,reporting_month,ilp_status,ilp_note,spm_indicators,created_at";
+const assignmentFields =
+  "id,created_by,assignee_id,assignee_name,title,description,assigned_at,due_date,attachment_path,attachment_name,status,completion_note,completion_attachment_path,completion_attachment_name,feedback_note,created_at,updated_at";
+const assignmentAttachmentBucket = "assignment-files";
+const assignmentAttachmentTypes: Record<string, string> = {
+  "application/pdf": "pdf",
+  "application/msword": "doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.ms-excel": "xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+};
 const announcementImageTypes: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -322,12 +380,166 @@ export async function fetchUserRole(userId: string): Promise<UserRole> {
   if (
     data?.role === "admin" ||
     data?.role === "superadmin" ||
+    data?.role === "kepala_desa" ||
+    data?.role === "sekretaris_desa" ||
     data?.role === "bpd" ||
     data?.role === "aparatur"
   ) {
     return data.role;
   }
+
   return "user";
+}
+
+export async function fetchAssignableUsers(): Promise<AssignableUser[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase.rpc("get_assignable_users");
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function fetchAssignments(): Promise<Assignment[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("assignments")
+    .select(assignmentFields)
+    .order("due_date", { ascending: true })
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+
+  return Promise.all(
+    (data ?? []).map(async (assignment) => {
+      let attachmentUrl: string | null = null;
+      let completionAttachmentUrl: string | null = null;
+      if (assignment.attachment_path) {
+        const { data: attachment, error: attachmentError } = await supabase.storage
+          .from(assignmentAttachmentBucket)
+          .createSignedUrl(assignment.attachment_path, 600);
+        if (attachmentError) throw attachmentError;
+        attachmentUrl = attachment.signedUrl;
+      }
+      if (assignment.completion_attachment_path) {
+        const { data: attachment, error: attachmentError } = await supabase.storage
+          .from(assignmentAttachmentBucket)
+          .createSignedUrl(assignment.completion_attachment_path, 600);
+        if (attachmentError) throw attachmentError;
+        completionAttachmentUrl = attachment.signedUrl;
+      }
+      return {
+        ...assignment,
+        attachment_url: attachmentUrl,
+        completion_attachment_url: completionAttachmentUrl,
+      };
+    }),
+  );
+}
+
+export async function createAssignment(assignment: NewAssignment): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk untuk memberi penugasan.");
+
+  const { error } = await supabase
+    .from("assignments")
+    .insert({ ...assignment, created_by: userData.user.id });
+  if (error) throw error;
+}
+
+export async function startAssignment(id: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  const { error } = await supabase.rpc("start_assignment", { p_assignment_id: id });
+  if (error) throw error;
+}
+
+export async function submitAssignment(
+  id: string,
+  completionNote: string,
+  attachmentPath: string | null,
+  attachmentName: string | null,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  const { error } = await supabase.rpc("submit_assignment", {
+    p_assignment_id: id,
+    p_completion_note: completionNote,
+    p_completion_attachment_path: attachmentPath,
+    p_completion_attachment_name: attachmentName,
+  });
+  if (error) throw error;
+}
+
+export async function reviewAssignment(
+  id: string,
+  status: "revision" | "completed",
+  feedbackNote: string,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  const { error } = await supabase.rpc("review_assignment", {
+    p_assignment_id: id,
+    p_status: status,
+    p_feedback_note: feedbackNote,
+  });
+  if (error) throw error;
+}
+
+export async function uploadAssignmentAttachment(
+  file: File,
+): Promise<{ path: string; name: string }> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  const extension = assignmentAttachmentTypes[file.type];
+  if (!extension) {
+    throw new Error("Lampiran harus PDF, DOC, DOCX, XLS, XLSX, JPG, atau PNG.");
+  }
+  if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+    throw new Error("Ukuran lampiran harus lebih dari 0 dan maksimal 10 MB.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk untuk mengunggah lampiran.");
+
+  const path = `${userData.user.id}/${createStorageObjectId()}.${extension}`;
+  const { error } = await supabase.storage
+    .from(assignmentAttachmentBucket)
+    .upload(path, file, {
+      cacheControl: "3600",
+      contentType: file.type,
+      upsert: false,
+    });
+  if (error) throw error;
+  return { path, name: file.name };
+}
+
+export async function deleteAssignmentAttachment(path: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user || !path.startsWith(`${userData.user.id}/`)) {
+    throw new Error("Lokasi lampiran penugasan tidak valid.");
+  }
+  const { error } = await supabase.storage
+    .from(assignmentAttachmentBucket)
+    .remove([path]);
+  if (error) throw error;
 }
 
 export async function fetchBpdMemberProfile(): Promise<BpdMemberProfile> {

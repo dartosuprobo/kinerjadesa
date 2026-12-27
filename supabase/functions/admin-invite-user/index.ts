@@ -94,6 +94,8 @@ Deno.serve(async (request: Request) => {
     role !== "user" &&
     role !== "admin" &&
     role !== "superadmin" &&
+    role !== "kepala_desa" &&
+    role !== "sekretaris_desa" &&
     role !== "bpd" &&
     role !== "aparatur"
   ) {
