@@ -126,6 +126,33 @@ const navigation = [
   { label: "UMKM", icon: ShoppingBag },
 ];
 
+const posyanduSpmLabels = [
+  "Pendidikan",
+  "Kesehatan",
+  "Pekerjaan Umum (Air/Sanitasi)",
+  "Perumahan Rakyat",
+  "Trantibumlinmas",
+  "Sosial",
+] as const;
+
+function getPosyanduSpmStatus(indicator: PosyanduRecord["spm_indicators"][number]) {
+  return indicator.readiness_status ??
+    ((indicator.achieved ?? 0) > 0 ? "Siap" : "Belum Siap");
+}
+
+function getPosyanduSpmClassification(readyCount: number) {
+  const classifications = [
+    "Nihil",
+    "Dasar",
+    "Berkembang",
+    "Multi",
+    "Maju",
+    "Mandiri",
+    "Paripurna",
+  ];
+  return classifications[readyCount] ?? "Nihil";
+}
+
 const moduleDescriptions: Record<string, string> = {
   Absensi: "Pantau kehadiran aparatur dan isi presensi harian.",
   Penugasan: "Lihat tugas aktif, tenggat, dan progres pekerjaan desa.",
@@ -4028,9 +4055,12 @@ function PosyanduManager({
     const formData = new FormData(form);
     const reportingMonth = String(formData.get("reporting_month") ?? "");
     const spmIndicators = Array.from({ length: 6 }, (_, index) => ({
-      label: String(formData.get(`spm_label_${index}`) ?? "").trim(),
-      target: Number(formData.get(`spm_target_${index}`)),
-      achieved: Number(formData.get(`spm_achieved_${index}`)),
+      label: posyanduSpmLabels[index],
+      readiness_status: String(formData.get(`spm_status_${index}`) ?? "") === "Siap"
+        ? "Siap" as const
+        : "Belum Siap" as const,
+      target: 1,
+      achieved: String(formData.get(`spm_status_${index}`) ?? "") === "Siap" ? 1 : 0,
       subject_data: String(formData.get(`spm_subject_data_${index}`) ?? "").trim(),
       measurement_result: String(formData.get(`spm_measurement_result_${index}`) ?? "").trim(),
       follow_up: String(formData.get(`spm_follow_up_${index}`) ?? "").trim(),
@@ -4046,10 +4076,7 @@ function PosyanduManager({
           !indicator.label ||
           !indicator.subject_data ||
           !indicator.measurement_result ||
-          !Number.isFinite(indicator.target) ||
-          !Number.isFinite(indicator.achieved) ||
-          indicator.target < 0 ||
-          indicator.achieved < 0,
+          !indicator.readiness_status,
       )
     ) {
       setErrorMessage("Lengkapi Kecamatan, Desa, periode, data sasaran, hasil ukur, dan seluruh indikator SPM.");
@@ -4235,8 +4262,8 @@ function PosyanduManager({
             </div>
 
             <div className="posyandu-section-heading">
-              <span>6 SPM</span>
-              <small>Lengkapi data sasaran, hasil ukur/pelayanan, target, realisasi, tindak lanjut, dan catatan.</small>
+              <span>6 Bidang SPM Kemendagri</span>
+              <small>Isi status kesiapan dan data operasional untuk masing-masing bidang SPM.</small>
             </div>
             <div className="posyandu-spm-list">
               {Array.from({ length: 6 }, (_, index) => {
@@ -4244,15 +4271,23 @@ function PosyanduManager({
                 return (
                   <div className="posyandu-spm-row" key={index}>
                     <span className="posyandu-spm-number">{index + 1}</span>
+                    <div className="posyandu-spm-field-label">
+                      <span>Bidang SPM {index + 1}</span>
+                      <strong>{posyanduSpmLabels[index]}</strong>
+                    </div>
                     <label className="announcement-field">
-                      <span>Nama indikator SPM</span>
-                      <input
-                        name={`spm_label_${index}`}
-                        type="text"
-                        maxLength={120}
-                        defaultValue={indicator?.label ?? `SPM ${index + 1}`}
-                        required
-                      />
+                      <span>Status kesiapan</span>
+                      <select
+                        name={`spm_status_${index}`}
+                        defaultValue={
+                          indicator
+                            ? getPosyanduSpmStatus(indicator)
+                            : "Belum Siap"
+                        }
+                      >
+                        <option>Siap</option>
+                        <option>Belum Siap</option>
+                      </select>
                     </label>
                     <label className="announcement-field posyandu-spm-wide">
                       <span>Data sasaran / data balita</span>
@@ -4273,28 +4308,6 @@ function PosyanduManager({
                         maxLength={1000}
                         defaultValue={indicator?.measurement_result ?? ""}
                         placeholder="Contoh: berat badan, tinggi badan, lingkar kepala, tekanan darah..."
-                        required
-                      />
-                    </label>
-                    <label className="announcement-field">
-                      <span>Target</span>
-                      <input
-                        name={`spm_target_${index}`}
-                        type="number"
-                        min="0"
-                        step="1"
-                        defaultValue={indicator?.target ?? 0}
-                        required
-                      />
-                    </label>
-                    <label className="announcement-field">
-                      <span>Realisasi</span>
-                      <input
-                        name={`spm_achieved_${index}`}
-                        type="number"
-                        min="0"
-                        step="1"
-                        defaultValue={indicator?.achieved ?? 0}
                         required
                       />
                     </label>
@@ -4375,14 +4388,11 @@ function PosyanduManager({
                 {record.ilp_note && <p className="posyandu-ilp-note">{record.ilp_note}</p>}
                 <div className="posyandu-spm-grid">
                   {record.spm_indicators.map((indicator, index) => {
-                    const percentage = indicator.target > 0
-                      ? Math.round((indicator.achieved / indicator.target) * 100)
-                      : 0;
+                    const status = getPosyanduSpmStatus(indicator);
                     return (
                       <div className="posyandu-spm-summary" key={`${record.id}-${index}`}>
                         <span>{indicator.label}</span>
-                        <strong>{indicator.achieved} / {indicator.target}</strong>
-                        <small>{percentage}% tercapai</small>
+                        <strong className={status === "Siap" ? "ready" : ""}>{status}</strong>
                         {indicator.subject_data && (
                           <p><b>Data sasaran:</b> {indicator.subject_data}</p>
                         )}
@@ -4398,6 +4408,22 @@ function PosyanduManager({
                       </div>
                     );
                   })}
+                </div>
+                <div className="posyandu-spm-classification">
+                  <span>
+                    Kesiapan: {
+                      record.spm_indicators.filter(
+                        (indicator) => getPosyanduSpmStatus(indicator) === "Siap",
+                      ).length
+                    } dari 6 bidang SPM
+                  </span>
+                  <strong>
+                    {getPosyanduSpmClassification(
+                      record.spm_indicators.filter(
+                        (indicator) => getPosyanduSpmStatus(indicator) === "Siap",
+                      ).length,
+                    )}
+                  </strong>
                 </div>
                 {canManage && (
                   <div className="posyandu-record-actions">

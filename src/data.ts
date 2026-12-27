@@ -62,8 +62,9 @@ export type AparaturActivity = NewAparaturActivity & {
 
 export type PosyanduSpmIndicator = {
   label: string;
-  target: number;
-  achieved: number;
+  readiness_status?: "Siap" | "Belum Siap";
+  target?: number;
+  achieved?: number;
   subject_data?: string;
   measurement_result?: string;
   follow_up?: string;
