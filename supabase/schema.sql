@@ -68,6 +68,24 @@ create table if not exists public.assignments (
   )
 );
 
+create table if not exists public.apbdesa_records (
+  id uuid primary key default gen_random_uuid(),
+  submitted_by uuid not null references auth.users(id) on delete cascade,
+  spc_number text not null check (length(pg_catalog.btrim(spc_number)) > 0),
+  spc_date date not null,
+  subdistrict text not null check (length(pg_catalog.btrim(subdistrict)) > 0),
+  village text not null check (length(pg_catalog.btrim(village)) > 0),
+  funding_source text not null
+    check (funding_source in ('PAD', 'ADD', 'DDS', 'PBH', 'PBK', 'PBP', 'PDL')),
+  amount bigint not null check (amount > 0),
+  spc_path text not null,
+  spc_name text not null check (length(pg_catalog.btrim(spc_name)) > 0),
+  note text not null default '',
+  created_at timestamptz not null default now(),
+  unique (subdistrict, village, spc_number),
+  check (spc_path like submitted_by::text || '/%')
+);
+
 alter table public.user_roles
   add column if not exists bpd_member_name text;
 alter table public.user_roles
@@ -399,6 +417,7 @@ alter table public.umkm_products enable row level security;
 alter table public.poskamling_shifts enable row level security;
 alter table public.posyandu_records enable row level security;
 alter table public.assignments enable row level security;
+alter table public.apbdesa_records enable row level security;
 alter table public.user_roles enable row level security;
 alter table public.attendance_records enable row level security;
 alter table public.bpd_activities enable row level security;
@@ -452,6 +471,8 @@ drop policy if exists "Admins can update Posyandu records" on public.posyandu_re
 drop policy if exists "Admins can delete Posyandu records" on public.posyandu_records;
 drop policy if exists "Users can read assignments" on public.assignments;
 drop policy if exists "Assignment creators can create assignments" on public.assignments;
+drop policy if exists "Public can read APBDesa records" on public.apbdesa_records;
+drop policy if exists "Admins can create APBDesa records" on public.apbdesa_records;
 drop policy if exists "Users can read their own attendance" on public.attendance_records;
 drop policy if exists "Admins can read BPD activities" on public.bpd_activities;
 drop policy if exists "BPD members can submit activities" on public.bpd_activities;
@@ -484,6 +505,14 @@ create policy "Assignment creators can create assignments"
   with check (
     created_by = (select auth.uid())
     and (select public.is_assignment_creator())
+  );
+create policy "Public can read APBDesa records"
+  on public.apbdesa_records for select to anon, authenticated using (true);
+create policy "Admins can create APBDesa records"
+  on public.apbdesa_records for insert to authenticated
+  with check (
+    submitted_by = (select auth.uid())
+    and (select public.is_announcement_editor())
   );
 create policy "Users can read their own role"
   on public.user_roles for select to authenticated
@@ -933,6 +962,42 @@ create policy "Assignment users can delete files"
     )
   );
 
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values (
+    'apbdesa-spc-documents',
+    'apbdesa-spc-documents',
+    false,
+    10485760,
+    array['application/pdf']
+  )
+  on conflict (id) do update
+  set name = excluded.name,
+      public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+  drop policy if exists "Public can read APBDesa SPC documents" on storage.objects;
+  drop policy if exists "Admins can upload APBDesa SPC documents" on storage.objects;
+  drop policy if exists "Admins can delete APBDesa SPC documents" on storage.objects;
+
+  create policy "Public can read APBDesa SPC documents"
+    on storage.objects for select to anon, authenticated
+    using (bucket_id = 'apbdesa-spc-documents');
+  create policy "Admins can upload APBDesa SPC documents"
+    on storage.objects for insert to authenticated
+    with check (
+      bucket_id = 'apbdesa-spc-documents'
+      and storage.objects.name like (((select auth.uid())::text) || '/%')
+      and (select public.is_announcement_editor())
+    );
+  create policy "Admins can delete APBDesa SPC documents"
+    on storage.objects for delete to authenticated
+    using (
+      bucket_id = 'apbdesa-spc-documents'
+      and storage.objects.name like (((select auth.uid())::text) || '/%')
+      and (select public.is_announcement_editor())
+    );
+
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values (
   'village-news-images',
@@ -1253,5 +1318,8 @@ grant select on table public.posyandu_records to anon, authenticated;
 grant insert, update, delete on table public.posyandu_records to authenticated;
 revoke all on table public.assignments from anon, authenticated;
 grant select, insert on table public.assignments to authenticated;
+revoke all on table public.apbdesa_records from anon, authenticated;
+grant select on table public.apbdesa_records to anon, authenticated;
+grant insert on table public.apbdesa_records to authenticated;
 
 notify pgrst, 'reload schema';

@@ -44,6 +44,7 @@ import {
   createPoskamlingShift,
   createPosyanduRecord,
   createAssignment,
+  createApbdesaRecord,
   createUmkmProduct,
   createVillageNews,
   deleteBpdActivityDocument,
@@ -52,6 +53,7 @@ import {
   deletePoskamlingShift,
   deletePosyanduRecord,
   deleteAssignmentAttachment,
+  deleteApbdesaSpc,
   deleteAnnouncementFile,
   deleteAnnouncementImage,
   deleteUmkmProduct,
@@ -70,6 +72,7 @@ import {
   fetchPosyanduRecords,
   fetchAssignments,
   fetchAssignableUsers,
+  fetchApbdesaRecords,
   fetchUmkmProducts,
   fetchVillageNews,
   fetchUserRole,
@@ -84,6 +87,7 @@ import {
   uploadAnnouncementFile,
   uploadAnnouncementImage,
   uploadAssignmentAttachment,
+  uploadApbdesaSpc,
   updateAnnouncement,
   updatePoskamlingShift,
   updatePosyanduRecord,
@@ -115,6 +119,9 @@ import {
   type AssignableUser,
   type AssignmentStatus,
   type NewAssignment,
+  type ApbdesaFundingSource,
+  type ApbdesaRecord,
+  type NewApbdesaRecord,
   type VillageNews,
 } from "./data";
 import { aparaturRecords } from "./aparaturData";
@@ -650,6 +657,12 @@ function App() {
                 setLoginMessage("");
                 setLoginOpen(true);
               }}
+              onBack={() => chooseModule("Beranda")}
+            />
+          ) : activeModule === "APBDesa" ? (
+            <ApbdesaManager
+              canManage={authRole === "admin" || authRole === "superadmin"}
+              data={data}
               onBack={() => chooseModule("Beranda")}
             />
           ) : activeModule === "Absensi" ? (
@@ -5665,6 +5678,402 @@ function AssignmentManager({
           </div>
         ) : (
           <EmptyState label="Belum ada penugasan untuk akun ini." />
+        )}
+      </section>
+    </div>
+  );
+}
+
+const apbdesaFundingSources: ApbdesaFundingSource[] = [
+  "PAD",
+  "ADD",
+  "DDS",
+  "PBH",
+  "PBK",
+  "PBP",
+  "PDL",
+];
+
+function getApbdesaAuditIssues(
+  record: ApbdesaRecord,
+  records: ApbdesaRecord[],
+) {
+  const issues: string[] = [];
+  if (!Number.isFinite(record.amount) || record.amount <= 0) {
+    issues.push("Jumlah pencairan harus lebih dari nol.");
+  }
+  if (!record.spc_url) {
+    issues.push("SPC belum tersedia.");
+  }
+  if (record.spc_date > getJakartaDateString()) {
+    issues.push("Tanggal SPC berada di masa depan.");
+  }
+  const duplicateCount = records.filter(
+    (item) =>
+      item.spc_number.trim().toLocaleLowerCase("id-ID") ===
+        record.spc_number.trim().toLocaleLowerCase("id-ID") &&
+      item.subdistrict === record.subdistrict &&
+      item.village === record.village,
+  ).length;
+  if (duplicateCount > 1) {
+    issues.push("Nomor SPC duplikat pada Kecamatan dan Desa yang sama.");
+  }
+  return issues;
+}
+
+function ApbdesaManager({
+  canManage,
+  data,
+  onBack,
+}: {
+  canManage: boolean;
+  data: DashboardData;
+  onBack: () => void;
+}) {
+  const [records, setRecords] = useState<ApbdesaRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [selectedSubdistrict, setSelectedSubdistrict] = useState("");
+  const [selectedVillage, setSelectedVillage] = useState("");
+  const [filterSubdistrict, setFilterSubdistrict] = useState("");
+  const [filterVillage, setFilterVillage] = useState("");
+  const [filterSource, setFilterSource] = useState("");
+  const filteredVillages = data.villages.filter(
+    (village) => village.subdistrict_name === selectedSubdistrict,
+  );
+  const filterVillages = data.villages.filter(
+    (village) => village.subdistrict_name === filterSubdistrict,
+  );
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    fetchApbdesaRecords()
+      .then((items) => {
+        if (active) setRecords(items);
+      })
+      .catch((error: unknown) => {
+        if (active) setErrorMessage(`Data APBDesa gagal dimuat: ${getErrorMessage(error)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const spcNumber = String(formData.get("spc_number") ?? "").trim();
+    const spcDate = String(formData.get("spc_date") ?? "");
+    const fundingSource = String(formData.get("funding_source") ?? "") as ApbdesaFundingSource;
+    const amount = Number(formData.get("amount"));
+    const note = String(formData.get("note") ?? "").trim();
+    const fileValue = formData.get("spc_file");
+    const spcFile = fileValue instanceof File && fileValue.size > 0 ? fileValue : null;
+
+    if (
+      !selectedSubdistrict ||
+      !selectedVillage ||
+      !spcNumber ||
+      !spcDate ||
+      !apbdesaFundingSources.includes(fundingSource) ||
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      !spcFile
+    ) {
+      setErrorMessage("Lengkapi nomor SPC, tanggal, Kecamatan, Desa, sumber dana, jumlah, dan upload SPC.");
+      return;
+    }
+    if (spcDate > getJakartaDateString()) {
+      setErrorMessage("Tanggal SPC tidak boleh berada di masa depan.");
+      return;
+    }
+    const duplicate = records.some(
+      (record) =>
+        record.spc_number.trim().toLocaleLowerCase("id-ID") ===
+          spcNumber.toLocaleLowerCase("id-ID") &&
+        record.subdistrict === selectedSubdistrict &&
+        record.village === selectedVillage,
+    );
+    if (duplicate) {
+      setErrorMessage("Nomor SPC sudah digunakan pada Kecamatan dan Desa yang sama.");
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    let uploadedSpc: { path: string; name: string } | null = null;
+    let saved = false;
+    try {
+      uploadedSpc = await uploadApbdesaSpc(spcFile);
+      const record: NewApbdesaRecord = {
+        spc_number: spcNumber,
+        spc_date: spcDate,
+        subdistrict: selectedSubdistrict,
+        village: selectedVillage,
+        funding_source: fundingSource,
+        amount,
+        spc_path: uploadedSpc.path,
+        spc_name: uploadedSpc.name,
+        note,
+      };
+      await createApbdesaRecord(record);
+      saved = true;
+      form.reset();
+      setSelectedSubdistrict("");
+      setSelectedVillage("");
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage("Data APBDesa dan SPC berhasil disimpan.");
+    } catch (error: unknown) {
+      let message = `Data APBDesa gagal disimpan: ${getErrorMessage(error)}`;
+      if (uploadedSpc && !saved) {
+        try {
+          await deleteApbdesaSpc(uploadedSpc.path);
+        } catch (cleanupError: unknown) {
+          message += ` SPC gagal dibersihkan: ${getErrorMessage(cleanupError)}`;
+        }
+      }
+      setErrorMessage(message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const filteredRecords = records.filter((record) => (
+    (!filterSubdistrict || record.subdistrict === filterSubdistrict) &&
+    (!filterVillage || record.village === filterVillage) &&
+    (!filterSource || record.funding_source === filterSource)
+  ));
+  const sourceTotals = apbdesaFundingSources.map((source) => ({
+    source,
+    amount: filteredRecords
+      .filter((record) => record.funding_source === source)
+      .reduce((total, record) => total + record.amount, 0),
+  }));
+  const chartMaximum = Math.max(...sourceTotals.map((item) => item.amount), 1);
+  const totalAmount = filteredRecords.reduce((total, record) => total + record.amount, 0);
+  const auditVerified = filteredRecords.filter(
+    (record) => getApbdesaAuditIssues(record, records).length === 0,
+  ).length;
+  const auditReview = filteredRecords.length - auditVerified;
+
+  return (
+    <div className="module-page">
+      <div className="module-breadcrumb"><button onClick={onBack}>Beranda</button><ChevronRight size={14} /><strong>APBDesa</strong></div>
+      <section className="module-welcome apbdesa-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">TRANSPARANSI & AUDIT KEUANGAN</span>
+          <h1>APBDesa</h1>
+          <p>Input Surat Pengantar Camat, pantau sumber dana, pencairan, dan kontrol audit keuangan desa.</p>
+          <div className="module-date"><CalendarDays size={15} /> Data pencairan per SPC</div>
+        </div>
+        <div className="module-art"><span><FileChartColumnIncreasing size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      {canManage ? (
+        <section className="announcement-editor apbdesa-editor">
+          <div className="announcement-editor-heading">
+            <span className="module-info-icon"><FileText size={17} /></span>
+            <div><h2>Input SPC APBDesa</h2><p>Masukkan data pencairan dan unggah Surat Pengantar Camat.</p></div>
+          </div>
+          <form className="announcement-form" onSubmit={handleSubmit}>
+            <div className="apbdesa-form-grid">
+              <label className="announcement-field">
+                <span>No. SPC</span>
+                <input name="spc_number" type="text" maxLength={100} placeholder="Contoh: 300/001/SPC/2026" required />
+              </label>
+              <label className="announcement-field">
+                <span>Tanggal SPC</span>
+                <input name="spc_date" type="date" defaultValue={getJakartaDateString()} required />
+              </label>
+              <label className="announcement-field">
+                <span>Kecamatan</span>
+                <select
+                  value={selectedSubdistrict}
+                  onChange={(event) => {
+                    setSelectedSubdistrict(event.target.value);
+                    setSelectedVillage("");
+                  }}
+                  required
+                >
+                  <option value="">Pilih Kecamatan</option>
+                  {data.subdistricts.map((subdistrict) => (
+                    <option value={subdistrict.name} key={subdistrict.id}>{subdistrict.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="announcement-field">
+                <span>Desa</span>
+                <select
+                  value={selectedVillage}
+                  onChange={(event) => setSelectedVillage(event.target.value)}
+                  disabled={!selectedSubdistrict}
+                  required
+                >
+                  <option value="">Pilih Desa</option>
+                  {filteredVillages.map((village) => (
+                    <option value={village.name} key={village.id}>{village.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="announcement-field">
+                <span>Sumber Dana</span>
+                <select name="funding_source" defaultValue="" required>
+                  <option value="" disabled>Pilih sumber dana</option>
+                  {apbdesaFundingSources.map((source) => (
+                    <option value={source} key={source}>{source}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="announcement-field">
+                <span>Jumlah pencairan</span>
+                <input name="amount" type="number" min="1" step="1" placeholder="Contoh: 50000000" required />
+              </label>
+            </div>
+            <label className="announcement-field">
+              <span>Upload SPC</span>
+              <input name="spc_file" type="file" accept=".pdf,application/pdf" required />
+              <small className="announcement-hint">PDF · maksimal 10 MB</small>
+            </label>
+            <label className="announcement-field">
+              <span>Keterangan</span>
+              <textarea name="note" rows={3} maxLength={1500} placeholder="Catatan pencairan, tujuan penggunaan, atau informasi audit..." />
+            </label>
+            {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+            {successMessage && <div className="announcement-success" role="status">{successMessage}</div>}
+            <button className="announcement-submit" type="submit" disabled={saving || !supabase}>
+              {saving ? "Menyimpan..." : "Simpan data APBDesa"}
+              {!saving && <ArrowRight size={16} />}
+            </button>
+          </form>
+        </section>
+      ) : (
+        <div className="apbdesa-readonly"><ShieldCheck size={17} /><span>Data APBDesa dapat dilihat publik. Input hanya untuk admin atau superadmin.</span></div>
+      )}
+
+      <section className="apbdesa-summary">
+        <div className="apbdesa-summary-card"><span><FileChartColumnIncreasing size={18} /></span><div><strong>{filteredRecords.length}</strong><small>SPC tercatat</small></div></div>
+        <div className="apbdesa-summary-card"><span><FileText size={18} /></span><div><strong>{formatRupiah(totalAmount)}</strong><small>Total pencairan</small></div></div>
+        <div className="apbdesa-summary-card audit-ok"><span><ShieldCheck size={18} /></span><div><strong>{auditVerified}</strong><small>Audit OK</small></div></div>
+        <div className="apbdesa-summary-card audit-review"><span><CircleHelp size={18} /></span><div><strong>{auditReview}</strong><small>Perlu ditinjau</small></div></div>
+      </section>
+
+      <section className="section-block apbdesa-chart-panel">
+        <div className="section-heading">
+          <div><span className="section-eyebrow">GRAFIK PENCAIRAN</span><h2>Pencairan per sumber dana</h2></div>
+          <span className="apbdesa-chart-total">{formatRupiah(totalAmount)}</span>
+        </div>
+        <div className="apbdesa-chart">
+          {sourceTotals.map((item) => (
+            <div className="apbdesa-chart-row" key={item.source}>
+              <span>{item.source}</span>
+              <div className="apbdesa-chart-track">
+                <i style={{ width: `${item.amount > 0 ? Math.max((item.amount / chartMaximum) * 100, 3) : 0}%` }} />
+              </div>
+              <strong>{formatRupiah(item.amount)}</strong>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="section-block apbdesa-records">
+        <div className="section-heading">
+          <div><span className="section-eyebrow">DATA & KONTROL AUDIT</span><h2>Daftar SPC APBDesa</h2></div>
+          <button className="text-action" type="button" onClick={() => setRefreshKey((current) => current + 1)} disabled={loading}>
+            Muat ulang
+          </button>
+        </div>
+        {!canManage && errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+        <div className="apbdesa-filter-grid">
+          <label className="announcement-field">
+            <span>Kecamatan</span>
+            <select
+              value={filterSubdistrict}
+              onChange={(event) => {
+                setFilterSubdistrict(event.target.value);
+                setFilterVillage("");
+              }}
+            >
+              <option value="">Semua Kecamatan</option>
+              {data.subdistricts.map((subdistrict) => (
+                <option value={subdistrict.name} key={subdistrict.id}>{subdistrict.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="announcement-field">
+            <span>Desa</span>
+            <select value={filterVillage} onChange={(event) => setFilterVillage(event.target.value)} disabled={!filterSubdistrict}>
+              <option value="">Semua Desa</option>
+              {filterVillages.map((village) => (
+                <option value={village.name} key={village.id}>{village.name}</option>
+              ))}
+            </select>
+          </label>
+          <label className="announcement-field">
+            <span>Sumber Dana</span>
+            <select value={filterSource} onChange={(event) => setFilterSource(event.target.value)}>
+              <option value="">Semua Sumber Dana</option>
+              {apbdesaFundingSources.map((source) => (
+                <option value={source} key={source}>{source}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {loading ? (
+          <div className="loading-line">Memuat data APBDesa...</div>
+        ) : filteredRecords.length > 0 ? (
+          <div className="apbdesa-table-wrap">
+            <table className="apbdesa-table">
+              <thead>
+                <tr>
+                  <th>No. SPC</th>
+                  <th>Tanggal</th>
+                  <th>Wilayah</th>
+                  <th>Sumber Dana</th>
+                  <th>Jumlah</th>
+                  <th>Audit</th>
+                  <th>SPC</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRecords.map((record) => {
+                  const issues = getApbdesaAuditIssues(record, records);
+                  return (
+                    <tr key={record.id}>
+                      <td><strong>{record.spc_number}</strong><small>{record.note || "Tanpa keterangan"}</small></td>
+                      <td>{formatDate(record.spc_date)}</td>
+                      <td>{record.subdistrict}<small>Desa {record.village}</small></td>
+                      <td><span className="apbdesa-source">{record.funding_source}</span></td>
+                      <td><strong>{formatRupiah(record.amount)}</strong></td>
+                      <td>
+                        <span className={`apbdesa-audit ${issues.length === 0 ? "ok" : "review"}`}>
+                          {issues.length === 0 ? "Audit OK" : "Perlu ditinjau"}
+                        </span>
+                        {issues.length > 0 && <small>{issues.join(" ")}</small>}
+                      </td>
+                      <td>
+                        {record.spc_url && (
+                          <a href={record.spc_url} target="_blank" rel="noopener noreferrer">
+                            <FileText size={13} /> Buka SPC
+                          </a>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <EmptyState label="Belum ada data APBDesa sesuai filter." />
         )}
       </section>
     </div>

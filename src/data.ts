@@ -62,6 +62,34 @@ export type Assignment = NewAssignment & {
   completion_attachment_url: string | null;
 };
 
+export type ApbdesaFundingSource =
+  | "PAD"
+  | "ADD"
+  | "DDS"
+  | "PBH"
+  | "PBK"
+  | "PBP"
+  | "PDL";
+
+export type NewApbdesaRecord = {
+  spc_number: string;
+  spc_date: string;
+  subdistrict: string;
+  village: string;
+  funding_source: ApbdesaFundingSource;
+  amount: number;
+  spc_path: string;
+  spc_name: string;
+  note: string;
+};
+
+export type ApbdesaRecord = NewApbdesaRecord & {
+  id: string;
+  submitted_by: string;
+  created_at: string;
+  spc_url: string | null;
+};
+
 export type BpdMemberProfile = {
   user_id: string;
   bpd_member_name: string;
@@ -344,6 +372,9 @@ const assignmentAttachmentTypes: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
 };
+const apbdesaRecordFields =
+  "id,submitted_by,spc_number,spc_date,subdistrict,village,funding_source,amount,spc_path,spc_name,note,created_at";
+const apbdesaSpcBucket = "apbdesa-spc-documents";
 const announcementImageTypes: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -538,6 +569,88 @@ export async function deleteAssignmentAttachment(path: string): Promise<void> {
   }
   const { error } = await supabase.storage
     .from(assignmentAttachmentBucket)
+    .remove([path]);
+  if (error) throw error;
+}
+
+export async function fetchApbdesaRecords(): Promise<ApbdesaRecord[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("apbdesa_records")
+    .select(apbdesaRecordFields)
+    .order("spc_date", { ascending: false })
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+
+  return Promise.all(
+    (data ?? []).map(async (record) => {
+      const { data: document, error: documentError } = await supabase.storage
+        .from(apbdesaSpcBucket)
+        .createSignedUrl(record.spc_path, 600);
+      if (documentError) throw documentError;
+      return { ...record, spc_url: document.signedUrl };
+    }),
+  );
+}
+
+export async function createApbdesaRecord(record: NewApbdesaRecord): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk untuk menginput APBDesa.");
+
+  const { error } = await supabase
+    .from("apbdesa_records")
+    .insert({ ...record, submitted_by: userData.user.id });
+  if (error) throw error;
+}
+
+export async function uploadApbdesaSpc(
+  file: File,
+): Promise<{ path: string; name: string }> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  if (file.type !== "application/pdf") {
+    throw new Error("Upload SPC harus berupa file PDF.");
+  }
+  if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+    throw new Error("Ukuran SPC harus lebih dari 0 dan maksimal 10 MB.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk untuk mengunggah SPC.");
+
+  const path = `${userData.user.id}/${createStorageObjectId()}.pdf`;
+  const { error } = await supabase.storage
+    .from(apbdesaSpcBucket)
+    .upload(path, file, {
+      cacheControl: "3600",
+      contentType: file.type,
+      upsert: false,
+    });
+  if (error) throw error;
+  return { path, name: file.name };
+}
+
+export async function deleteApbdesaSpc(path: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user || !path.startsWith(`${userData.user.id}/`)) {
+    throw new Error("Lokasi SPC tidak valid.");
+  }
+  const { error } = await supabase.storage
+    .from(apbdesaSpcBucket)
     .remove([path]);
   if (error) throw error;
 }
