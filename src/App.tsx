@@ -4031,6 +4031,10 @@ function PosyanduManager({
       label: String(formData.get(`spm_label_${index}`) ?? "").trim(),
       target: Number(formData.get(`spm_target_${index}`)),
       achieved: Number(formData.get(`spm_achieved_${index}`)),
+      subject_data: String(formData.get(`spm_subject_data_${index}`) ?? "").trim(),
+      measurement_result: String(formData.get(`spm_measurement_result_${index}`) ?? "").trim(),
+      follow_up: String(formData.get(`spm_follow_up_${index}`) ?? "").trim(),
+      note: String(formData.get(`spm_note_${index}`) ?? "").trim(),
     }));
 
     if (
@@ -4040,13 +4044,15 @@ function PosyanduManager({
       spmIndicators.some(
         (indicator) =>
           !indicator.label ||
+          !indicator.subject_data ||
+          !indicator.measurement_result ||
           !Number.isFinite(indicator.target) ||
           !Number.isFinite(indicator.achieved) ||
           indicator.target < 0 ||
           indicator.achieved < 0,
       )
     ) {
-      setErrorMessage("Lengkapi Kecamatan, Desa, periode, dan seluruh indikator SPM.");
+      setErrorMessage("Lengkapi Kecamatan, Desa, periode, data sasaran, hasil ukur, dan seluruh indikator SPM.");
       return;
     }
 
@@ -4230,7 +4236,7 @@ function PosyanduManager({
 
             <div className="posyandu-section-heading">
               <span>6 SPM</span>
-              <small>Masukkan nama indikator, target, dan realisasi.</small>
+              <small>Lengkapi data sasaran, hasil ukur/pelayanan, target, realisasi, tindak lanjut, dan catatan.</small>
             </div>
             <div className="posyandu-spm-list">
               {Array.from({ length: 6 }, (_, index) => {
@@ -4245,6 +4251,28 @@ function PosyanduManager({
                         type="text"
                         maxLength={120}
                         defaultValue={indicator?.label ?? `SPM ${index + 1}`}
+                        required
+                      />
+                    </label>
+                    <label className="announcement-field posyandu-spm-wide">
+                      <span>Data sasaran / data balita</span>
+                      <textarea
+                        name={`spm_subject_data_${index}`}
+                        rows={2}
+                        maxLength={1000}
+                        defaultValue={indicator?.subject_data ?? ""}
+                        placeholder="Contoh: 25 balita terdaftar, 10 ibu hamil, 8 lansia..."
+                        required
+                      />
+                    </label>
+                    <label className="announcement-field posyandu-spm-wide">
+                      <span>Hasil ukur / hasil pelayanan</span>
+                      <textarea
+                        name={`spm_measurement_result_${index}`}
+                        rows={2}
+                        maxLength={1000}
+                        defaultValue={indicator?.measurement_result ?? ""}
+                        placeholder="Contoh: berat badan, tinggi badan, lingkar kepala, tekanan darah..."
                         required
                       />
                     </label>
@@ -4268,6 +4296,26 @@ function PosyanduManager({
                         step="1"
                         defaultValue={indicator?.achieved ?? 0}
                         required
+                      />
+                    </label>
+                    <label className="announcement-field posyandu-spm-wide">
+                      <span>Tindak lanjut</span>
+                      <textarea
+                        name={`spm_follow_up_${index}`}
+                        rows={2}
+                        maxLength={1000}
+                        defaultValue={indicator?.follow_up ?? ""}
+                        placeholder="Contoh: rujuk ke Puskesmas, kunjungan ulang, edukasi keluarga..."
+                      />
+                    </label>
+                    <label className="announcement-field posyandu-spm-wide">
+                      <span>Catatan indikator</span>
+                      <textarea
+                        name={`spm_note_${index}`}
+                        rows={2}
+                        maxLength={1000}
+                        defaultValue={indicator?.note ?? ""}
+                        placeholder="Contoh: kendala pelayanan, kondisi khusus, atau informasi tambahan..."
                       />
                     </label>
                   </div>
@@ -4335,6 +4383,18 @@ function PosyanduManager({
                         <span>{indicator.label}</span>
                         <strong>{indicator.achieved} / {indicator.target}</strong>
                         <small>{percentage}% tercapai</small>
+                        {indicator.subject_data && (
+                          <p><b>Data sasaran:</b> {indicator.subject_data}</p>
+                        )}
+                        {indicator.measurement_result && (
+                          <p><b>Hasil ukur:</b> {indicator.measurement_result}</p>
+                        )}
+                        {indicator.follow_up && (
+                          <p><b>Tindak lanjut:</b> {indicator.follow_up}</p>
+                        )}
+                        {indicator.note && (
+                          <p><b>Catatan:</b> {indicator.note}</p>
+                        )}
                       </div>
                     );
                   })}

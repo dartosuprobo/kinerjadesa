@@ -64,6 +64,10 @@ export type PosyanduSpmIndicator = {
   label: string;
   target: number;
   achieved: number;
+  subject_data?: string;
+  measurement_result?: string;
+  follow_up?: string;
+  note?: string;
 };
 
 export type NewPosyanduRecord = {
