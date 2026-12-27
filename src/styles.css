@@ -411,6 +411,8 @@ h1, h2, h3, p { margin-top: 0; }
 .apbdesa-welcome { background: linear-gradient(110deg, #244f42, #56836a); }
 .apbdesa-editor, .apbdesa-chart-panel, .apbdesa-records { margin-top: 16px; }
 .apbdesa-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.apbdesa-funding-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0; }
+.apbdesa-total-field output { display: block; padding: 9px 10px; border: 1px solid #dce6df; border-radius: 7px; color: #35463b; background: #f7faf7; font-weight: 700; }
 .apbdesa-readonly { display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 11px 12px; border: 1px solid #dce8df; border-radius: 9px; color: #52665a; background: #f7faf7; font-size: 9px; }
 .apbdesa-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 16px 0; }
 .apbdesa-summary-card { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid #e8eee9; border-radius: 10px; background: #fff; }
@@ -436,6 +438,10 @@ h1, h2, h3, p { margin-top: 0; }
 .apbdesa-table td small { display: block; margin-top: 4px; color: #96a39b; line-height: 1.45; }
 .apbdesa-table td a { display: inline-flex; align-items: center; gap: 4px; color: #4a7957; font-weight: 700; text-decoration: none; }
 .apbdesa-source { display: inline-flex; padding: 4px 7px; border-radius: 6px; color: #4a7957; background: #edf5ef; font-weight: 700; }
+.apbdesa-source + .apbdesa-source { margin-left: 4px; }
+.apbdesa-source-amount { display: flex; justify-content: space-between; gap: 8px; min-width: 120px; margin-bottom: 3px; }
+.apbdesa-source-amount span { color: #6f8176; }
+.apbdesa-source-total { display: block; margin-top: 7px; padding-top: 7px; border-top: 1px solid #edf1ee; }
 .apbdesa-audit { display: inline-flex; padding: 4px 7px; border-radius: 6px; font-weight: 700; }
 .apbdesa-audit.ok { color: #4a7957; background: #edf5ef; }
 .apbdesa-audit.review { color: #9a5c51; background: #faeeeb; }
@@ -799,6 +805,7 @@ h1, h2, h3, p { margin-top: 0; }
   .assignment-review-actions { flex-direction: column; align-items: stretch; }
   .assignment-inline-actions { flex-direction: column-reverse; align-items: stretch; }
   .apbdesa-form-grid { grid-template-columns: 1fr; gap: 8px; }
+  .apbdesa-funding-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .apbdesa-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .apbdesa-summary-card { padding: 9px; }
   .apbdesa-summary-card strong { font-size: 12px; }

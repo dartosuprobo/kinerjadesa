@@ -75,9 +75,14 @@ create table if not exists public.apbdesa_records (
   spc_date date not null,
   subdistrict text not null check (length(pg_catalog.btrim(subdistrict)) > 0),
   village text not null check (length(pg_catalog.btrim(village)) > 0),
-  funding_source text not null
-    check (funding_source in ('PAD', 'ADD', 'DDS', 'PBH', 'PBK', 'PBP', 'PDL')),
-  amount bigint not null check (amount > 0),
+  funding_sources jsonb not null
+    check (
+      case
+        when jsonb_typeof(funding_sources) = 'array'
+          then jsonb_array_length(funding_sources) > 0
+        else false
+      end
+    ),
   spc_path text not null,
   spc_name text not null check (length(pg_catalog.btrim(spc_name)) > 0),
   note text not null default '',
@@ -85,6 +90,82 @@ create table if not exists public.apbdesa_records (
   unique (subdistrict, village, spc_number),
   check (spc_path like submitted_by::text || '/%')
 );
+
+alter table public.apbdesa_records
+  add column if not exists funding_sources jsonb;
+
+do $$
+begin
+  if exists (
+    select 1
+    from information_schema.columns
+    where table_schema = 'public'
+      and table_name = 'apbdesa_records'
+      and column_name = 'funding_source'
+  ) then
+    update public.apbdesa_records
+    set funding_sources = jsonb_build_array(
+      jsonb_build_object(
+        'source',
+        funding_source,
+        'amount',
+        amount
+      )
+    )
+    where funding_sources is null;
+
+    alter table public.apbdesa_records
+      drop column funding_source,
+      drop column amount;
+  end if;
+end;
+$$;
+
+alter table public.apbdesa_records
+  alter column funding_sources set not null;
+alter table public.apbdesa_records
+  drop constraint if exists apbdesa_records_funding_sources_check;
+alter table public.apbdesa_records
+  add constraint apbdesa_records_funding_sources_check
+  check (
+    case
+      when jsonb_typeof(funding_sources) = 'array'
+        then jsonb_array_length(funding_sources) > 0
+      else false
+    end
+    and not exists (
+      select 1
+      from jsonb_array_elements(
+        case
+          when jsonb_typeof(funding_sources) = 'array'
+            then funding_sources
+          else '[]'::jsonb
+        end
+      ) as item
+      where jsonb_typeof(item) <> 'object'
+        or item->>'source' not in ('PAD', 'ADD', 'DDS', 'PBH', 'PBP', 'PDL')
+        or jsonb_typeof(item->'amount') <> 'number'
+        or case
+          when jsonb_typeof(item->'amount') = 'number'
+            then (item->>'amount')::numeric <= 0
+          else true
+        end
+    )
+    and case
+      when jsonb_typeof(funding_sources) = 'array'
+        then jsonb_array_length(funding_sources)
+      else 0
+    end = (
+      select count(distinct item->>'source')
+      from jsonb_array_elements(
+        case
+          when jsonb_typeof(funding_sources) = 'array'
+            then funding_sources
+          else '[]'::jsonb
+        end
+      ) as item
+    )
+  );
 
 alter table public.user_roles
   add column if not exists bpd_member_name text;
@@ -968,7 +1049,7 @@ create policy "Assignment users can delete files"
     'apbdesa-spc-documents',
     false,
     10485760,
-    array['application/pdf']
+    array['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
   )
   on conflict (id) do update
   set name = excluded.name,

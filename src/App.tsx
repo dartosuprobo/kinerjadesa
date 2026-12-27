@@ -5689,18 +5689,38 @@ const apbdesaFundingSources: ApbdesaFundingSource[] = [
   "ADD",
   "DDS",
   "PBH",
-  "PBK",
   "PBP",
   "PDL",
 ];
+
+const emptyApbdesaFundingAmounts: Record<ApbdesaFundingSource, number> = {
+  PAD: 0,
+  ADD: 0,
+  DDS: 0,
+  PBH: 0,
+  PBP: 0,
+  PDL: 0,
+};
+
+function getApbdesaTotalAmount(record: ApbdesaRecord) {
+  return record.funding_sources.reduce((total, item) => total + item.amount, 0);
+}
 
 function getApbdesaAuditIssues(
   record: ApbdesaRecord,
   records: ApbdesaRecord[],
 ) {
   const issues: string[] = [];
-  if (!Number.isFinite(record.amount) || record.amount <= 0) {
-    issues.push("Jumlah pencairan harus lebih dari nol.");
+  if (
+    record.funding_sources.length === 0 ||
+    record.funding_sources.some(
+      (item) =>
+        !apbdesaFundingSources.includes(item.source) ||
+        !Number.isFinite(item.amount) ||
+        item.amount <= 0,
+    )
+  ) {
+    issues.push("Sumber dana dan jumlah pencairan harus valid.");
   }
   if (!record.spc_url) {
     issues.push("SPC belum tersedia.");
@@ -5741,6 +5761,9 @@ function ApbdesaManager({
   const [filterSubdistrict, setFilterSubdistrict] = useState("");
   const [filterVillage, setFilterVillage] = useState("");
   const [filterSource, setFilterSource] = useState("");
+  const [fundingAmounts, setFundingAmounts] = useState<Record<ApbdesaFundingSource, number>>(
+    { ...emptyApbdesaFundingAmounts },
+  );
   const filteredVillages = data.villages.filter(
     (village) => village.subdistrict_name === selectedSubdistrict,
   );
@@ -5772,23 +5795,30 @@ function ApbdesaManager({
     const formData = new FormData(form);
     const spcNumber = String(formData.get("spc_number") ?? "").trim();
     const spcDate = String(formData.get("spc_date") ?? "");
-    const fundingSource = String(formData.get("funding_source") ?? "") as ApbdesaFundingSource;
-    const amount = Number(formData.get("amount"));
     const note = String(formData.get("note") ?? "").trim();
     const fileValue = formData.get("spc_file");
     const spcFile = fileValue instanceof File && fileValue.size > 0 ? fileValue : null;
+    const funding_sources = apbdesaFundingSources
+      .map((source) => ({
+        source,
+        amount: Number(formData.get(`funding_amount_${source}`) ?? 0),
+      }))
+      .filter((item) => item.amount > 0);
+    const hasInvalidAmount = apbdesaFundingSources.some((source) => {
+      const amount = Number(formData.get(`funding_amount_${source}`) ?? 0);
+      return !Number.isFinite(amount) || amount < 0;
+    });
 
     if (
       !selectedSubdistrict ||
       !selectedVillage ||
       !spcNumber ||
       !spcDate ||
-      !apbdesaFundingSources.includes(fundingSource) ||
-      !Number.isFinite(amount) ||
-      amount <= 0 ||
+      hasInvalidAmount ||
+      funding_sources.length === 0 ||
       !spcFile
     ) {
-      setErrorMessage("Lengkapi nomor SPC, tanggal, Kecamatan, Desa, sumber dana, jumlah, dan upload SPC.");
+      setErrorMessage("Lengkapi nomor SPC, tanggal, Kecamatan, Desa, minimal satu sumber dana, dan upload SPC.");
       return;
     }
     if (spcDate > getJakartaDateString()) {
@@ -5819,8 +5849,7 @@ function ApbdesaManager({
         spc_date: spcDate,
         subdistrict: selectedSubdistrict,
         village: selectedVillage,
-        funding_source: fundingSource,
-        amount,
+        funding_sources,
         spc_path: uploadedSpc.path,
         spc_name: uploadedSpc.name,
         note,
@@ -5830,6 +5859,7 @@ function ApbdesaManager({
       form.reset();
       setSelectedSubdistrict("");
       setSelectedVillage("");
+      setFundingAmounts({ ...emptyApbdesaFundingAmounts });
       setRefreshKey((current) => current + 1);
       setSuccessMessage("Data APBDesa dan SPC berhasil disimpan.");
     } catch (error: unknown) {
@@ -5850,16 +5880,24 @@ function ApbdesaManager({
   const filteredRecords = records.filter((record) => (
     (!filterSubdistrict || record.subdistrict === filterSubdistrict) &&
     (!filterVillage || record.village === filterVillage) &&
-    (!filterSource || record.funding_source === filterSource)
+    (!filterSource || record.funding_sources.some((item) => item.source === filterSource))
   ));
   const sourceTotals = apbdesaFundingSources.map((source) => ({
     source,
     amount: filteredRecords
-      .filter((record) => record.funding_source === source)
-      .reduce((total, record) => total + record.amount, 0),
+      .flatMap((record) => record.funding_sources)
+      .filter((item) => item.source === source)
+      .reduce((total, item) => total + item.amount, 0),
   }));
   const chartMaximum = Math.max(...sourceTotals.map((item) => item.amount), 1);
-  const totalAmount = filteredRecords.reduce((total, record) => total + record.amount, 0);
+  const totalAmount = filteredRecords.reduce(
+    (total, record) => total + getApbdesaTotalAmount(record),
+    0,
+  );
+  const fundingTotal = apbdesaFundingSources.reduce(
+    (total, source) => total + fundingAmounts[source],
+    0,
+  );
   const auditVerified = filteredRecords.filter(
     (record) => getApbdesaAuditIssues(record, records).length === 0,
   ).length;
@@ -5924,24 +5962,36 @@ function ApbdesaManager({
                   ))}
                 </select>
               </label>
-              <label className="announcement-field">
-                <span>Sumber Dana</span>
-                <select name="funding_source" defaultValue="" required>
-                  <option value="" disabled>Pilih sumber dana</option>
-                  {apbdesaFundingSources.map((source) => (
-                    <option value={source} key={source}>{source}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="announcement-field">
-                <span>Jumlah pencairan</span>
-                <input name="amount" type="number" min="1" step="1" placeholder="Contoh: 50000000" required />
+            </div>
+            <div className="apbdesa-funding-grid">
+              {apbdesaFundingSources.map((source) => (
+                <label className="announcement-field" key={source}>
+                  <span>{source}</span>
+                  <input
+                    name={`funding_amount_${source}`}
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={fundingAmounts[source]}
+                    onChange={(event) => {
+                      const value = Number(event.target.value);
+                      setFundingAmounts((current) => ({
+                        ...current,
+                        [source]: Number.isFinite(value) ? value : 0,
+                      }));
+                    }}
+                  />
+                </label>
+              ))}
+              <label className="announcement-field apbdesa-total-field">
+                <span>Jumlah otomatis</span>
+                <output>{formatRupiah(fundingTotal)}</output>
               </label>
             </div>
             <label className="announcement-field">
               <span>Upload SPC</span>
-              <input name="spc_file" type="file" accept=".pdf,application/pdf" required />
-              <small className="announcement-hint">PDF · maksimal 10 MB</small>
+              <input name="spc_file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required />
+              <small className="announcement-hint">PDF atau foto · maksimal 10 MB</small>
             </label>
             <label className="announcement-field">
               <span>Keterangan</span>
@@ -6051,8 +6101,22 @@ function ApbdesaManager({
                       <td><strong>{record.spc_number}</strong><small>{record.note || "Tanpa keterangan"}</small></td>
                       <td>{formatDate(record.spc_date)}</td>
                       <td>{record.subdistrict}<small>Desa {record.village}</small></td>
-                      <td><span className="apbdesa-source">{record.funding_source}</span></td>
-                      <td><strong>{formatRupiah(record.amount)}</strong></td>
+                      <td>
+                        {record.funding_sources.map((item) => (
+                          <span className="apbdesa-source" key={item.source}>{item.source}</span>
+                        ))}
+                      </td>
+                      <td>
+                        {record.funding_sources.map((item) => (
+                          <div className="apbdesa-source-amount" key={item.source}>
+                            <span>{item.source}</span>
+                            <strong>{formatRupiah(item.amount)}</strong>
+                          </div>
+                        ))}
+                        <strong className="apbdesa-source-total">
+                          Total {formatRupiah(getApbdesaTotalAmount(record))}
+                        </strong>
+                      </td>
                       <td>
                         <span className={`apbdesa-audit ${issues.length === 0 ? "ok" : "review"}`}>
                           {issues.length === 0 ? "Audit OK" : "Perlu ditinjau"}

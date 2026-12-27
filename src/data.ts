@@ -67,17 +67,20 @@ export type ApbdesaFundingSource =
   | "ADD"
   | "DDS"
   | "PBH"
-  | "PBK"
   | "PBP"
   | "PDL";
+
+export type ApbdesaFundingAmount = {
+  source: ApbdesaFundingSource;
+  amount: number;
+};
 
 export type NewApbdesaRecord = {
   spc_number: string;
   spc_date: string;
   subdistrict: string;
   village: string;
-  funding_source: ApbdesaFundingSource;
-  amount: number;
+  funding_sources: ApbdesaFundingAmount[];
   spc_path: string;
   spc_name: string;
   note: string;
@@ -373,7 +376,7 @@ const assignmentAttachmentTypes: Record<string, string> = {
   "image/png": "png",
 };
 const apbdesaRecordFields =
-  "id,submitted_by,spc_number,spc_date,subdistrict,village,funding_source,amount,spc_path,spc_name,note,created_at";
+  "id,submitted_by,spc_number,spc_date,subdistrict,village,funding_sources,spc_path,spc_name,note,created_at";
 const apbdesaSpcBucket = "apbdesa-spc-documents";
 const announcementImageTypes: Record<string, string> = {
   "image/jpeg": "jpg",
@@ -617,8 +620,14 @@ export async function uploadApbdesaSpc(
   if (!supabase) {
     throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
   }
-  if (file.type !== "application/pdf") {
-    throw new Error("Upload SPC harus berupa file PDF.");
+  const allowedTypes = [
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+  ];
+  if (!allowedTypes.includes(file.type)) {
+    throw new Error("Upload SPC harus berupa PDF atau foto.");
   }
   if (file.size === 0 || file.size > 10 * 1024 * 1024) {
     throw new Error("Ukuran SPC harus lebih dari 0 dan maksimal 10 MB.");
@@ -628,7 +637,14 @@ export async function uploadApbdesaSpc(
   if (userError) throw userError;
   if (!userData.user) throw new Error("Silakan masuk untuk mengunggah SPC.");
 
-  const path = `${userData.user.id}/${createStorageObjectId()}.pdf`;
+  const extension = file.type === "application/pdf"
+    ? "pdf"
+    : file.type === "image/jpeg"
+      ? "jpg"
+      : file.type === "image/png"
+        ? "png"
+        : "webp";
+  const path = `${userData.user.id}/${createStorageObjectId()}.${extension}`;
   const { error } = await supabase.storage
     .from(apbdesaSpcBucket)
     .upload(path, file, {
