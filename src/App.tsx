@@ -6288,7 +6288,7 @@ function ApbdesaManager({
                 return (
                   <div className="apbdesa-funding-card" key={source}>
                     <strong>{source}</strong>
-                    <small>Pendapatan: {formatRupiah(spcRevenueAmounts[source])}</small>
+                    <small>Pendapatan tersedia: {formatRupiah(availableIncome)}</small>
                     <label className="announcement-field">
                       <span>Pencairan SPC</span>
                       <input
@@ -6308,7 +6308,7 @@ function ApbdesaManager({
                       />
                     </label>
                     <small>
-                      Sisa pendapatan: {formatRupiah(availableIncome)}
+                      Pendapatan awal: {formatRupiah(spcRevenueAmounts[source])}
                     </small>
                   </div>
                 );
