@@ -208,6 +208,18 @@ create table if not exists public.apbdesa_revenues (
   primary key (subdistrict, village, funding_source)
 );
 
+drop function if exists public.create_apbdesa_record(
+  text,
+  date,
+  text,
+  text,
+  jsonb,
+  text,
+  text,
+  text,
+  jsonb
+);
+
 create or replace function public.create_apbdesa_record(
   p_spc_number text,
   p_spc_date date,
@@ -216,8 +228,7 @@ create or replace function public.create_apbdesa_record(
   p_funding_sources jsonb,
   p_spc_path text,
   p_spc_name text,
-  p_note text,
-  p_revenues jsonb
+  p_note text
 )
 returns void
 language plpgsql
@@ -227,7 +238,6 @@ as $$
 declare
   v_user_id uuid := auth.uid();
   v_funding record;
-  v_revenue_item record;
   v_revenue numeric;
   v_existing_payout numeric;
 begin
@@ -244,40 +254,18 @@ begin
   if not public.is_valid_apbdesa_funding_sources(p_funding_sources) then
     raise exception using errcode = '22023', message = 'Sumber dana pencairan tidak valid.';
   end if;
-  if not public.is_valid_apbdesa_revenues(p_revenues) then
-    raise exception using errcode = '22023', message = 'Pendapatan desa tidak valid.';
-  end if;
-
-  for v_revenue_item in
-    select
-      revenue->>'funding_source' as source,
-      (revenue->>'amount')::numeric as amount
-    from pg_catalog.jsonb_array_elements(p_revenues) as revenue
-  loop
-    select coalesce(sum((item->>'amount')::numeric), 0)
-    into v_existing_payout
-    from public.apbdesa_records as record
-    cross join lateral pg_catalog.jsonb_array_elements(record.funding_sources) as item
-    where record.subdistrict = p_subdistrict
-      and record.village = p_village
-      and item->>'source' = v_revenue_item.source;
-
-    if v_existing_payout > v_revenue_item.amount then
-      raise exception using errcode = '22023',
-        message = 'Pendapatan desa tidak boleh lebih rendah dari pencairan yang sudah tercatat.';
-    end if;
-  end loop;
-
   for v_funding in
     select
       item->>'source' as source,
       (item->>'amount')::numeric as amount
     from pg_catalog.jsonb_array_elements(p_funding_sources) as item
   loop
-    select (revenue->>'amount')::numeric
+    select amount
     into v_revenue
-    from pg_catalog.jsonb_array_elements(p_revenues) as revenue
-    where revenue->>'funding_source' = v_funding.source;
+    from public.apbdesa_revenues
+    where subdistrict = p_subdistrict
+      and village = p_village
+      and funding_source = v_funding.source;
 
     if v_revenue is null then
       raise exception using errcode = '22023',
@@ -297,23 +285,6 @@ begin
         message = 'Pencairan melebihi pendapatan desa.';
     end if;
   end loop;
-
-  insert into public.apbdesa_revenues (
-    subdistrict,
-    village,
-    funding_source,
-    amount
-  )
-  select
-    p_subdistrict,
-    p_village,
-    revenue->>'funding_source',
-    (revenue->>'amount')::bigint
-  from pg_catalog.jsonb_array_elements(p_revenues) as revenue
-  on conflict (subdistrict, village, funding_source)
-  do update
-  set amount = excluded.amount,
-      updated_at = pg_catalog.now();
 
   insert into public.apbdesa_records (
     submitted_by,
@@ -348,8 +319,7 @@ revoke all on function public.create_apbdesa_record(
   jsonb,
   text,
   text,
-  text,
-  jsonb
+  text
 ) from public, anon, authenticated;
 grant execute on function public.create_apbdesa_record(
   text,
@@ -359,9 +329,83 @@ grant execute on function public.create_apbdesa_record(
   jsonb,
   text,
   text,
-  text,
-  jsonb
+  text
 ) to authenticated;
+
+create or replace function public.save_apbdesa_revenues(
+  p_subdistrict text,
+  p_village text,
+  p_revenues jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_revenue_item record;
+  v_existing_payout numeric;
+begin
+  if v_user_id is null
+    or not exists (
+      select 1
+      from public.user_roles as user_role
+      where user_role.user_id = v_user_id
+        and user_role.role in ('admin', 'superadmin')
+    ) then
+    raise exception using errcode = '42501', message = 'Hak input pendapatan APBDesa tidak tersedia.';
+  end if;
+
+  if nullif(pg_catalog.btrim(p_subdistrict), '') is null
+    or nullif(pg_catalog.btrim(p_village), '') is null
+    or not public.is_valid_apbdesa_revenues(p_revenues) then
+    raise exception using errcode = '22023', message = 'Pendapatan desa tidak valid.';
+  end if;
+
+  for v_revenue_item in
+    select
+      revenue->>'funding_source' as source,
+      (revenue->>'amount')::numeric as amount
+    from pg_catalog.jsonb_array_elements(p_revenues) as revenue
+  loop
+    select coalesce(sum((item->>'amount')::numeric), 0)
+    into v_existing_payout
+    from public.apbdesa_records as record
+    cross join lateral pg_catalog.jsonb_array_elements(record.funding_sources) as item
+    where record.subdistrict = p_subdistrict
+      and record.village = p_village
+      and item->>'source' = v_revenue_item.source;
+
+    if v_existing_payout > v_revenue_item.amount then
+      raise exception using errcode = '22023',
+        message = 'Pendapatan desa tidak boleh lebih rendah dari pencairan yang sudah tercatat.';
+    end if;
+  end loop;
+
+  insert into public.apbdesa_revenues (
+    subdistrict,
+    village,
+    funding_source,
+    amount
+  )
+  select
+    p_subdistrict,
+    p_village,
+    revenue->>'funding_source',
+    (revenue->>'amount')::bigint
+  from pg_catalog.jsonb_array_elements(p_revenues) as revenue
+  on conflict (subdistrict, village, funding_source)
+  do update
+  set amount = excluded.amount,
+      updated_at = pg_catalog.now();
+end;
+$$;
+
+revoke all on function public.save_apbdesa_revenues(text, text, jsonb)
+  from public, anon, authenticated;
+grant execute on function public.save_apbdesa_revenues(text, text, jsonb)
+  to authenticated;
 
 alter table public.user_roles
   add column if not exists bpd_member_name text;

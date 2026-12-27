@@ -74,6 +74,7 @@ import {
   fetchAssignableUsers,
   fetchApbdesaRecords,
   fetchApbdesaRevenues,
+  saveApbdesaRevenues,
   fetchUmkmProducts,
   fetchVillageNews,
   fetchUserRole,
@@ -5791,6 +5792,7 @@ function ApbdesaManager({
   const [revenues, setRevenues] = useState<ApbdesaRevenue[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [savingRevenue, setSavingRevenue] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -5805,11 +5807,19 @@ function ApbdesaManager({
   const [revenueAmounts, setRevenueAmounts] = useState<Record<ApbdesaFundingSource, number>>(
     { ...emptyApbdesaFundingAmounts },
   );
+  const [revenueSubdistrict, setRevenueSubdistrict] = useState("Senori");
+  const [revenueVillage, setRevenueVillage] = useState("");
+  const [spcRevenueAmounts, setSpcRevenueAmounts] = useState<Record<ApbdesaFundingSource, number>>(
+    { ...emptyApbdesaFundingAmounts },
+  );
   const filteredVillages = data.villages.filter(
     (village) => village.subdistrict_name === selectedSubdistrict,
   );
   const filterVillages = data.villages.filter(
     (village) => village.subdistrict_name === filterSubdistrict,
+  );
+  const revenueVillages = data.villages.filter(
+    (village) => village.subdistrict_name === revenueSubdistrict,
   );
 
   useEffect(() => {
@@ -5834,7 +5844,7 @@ function ApbdesaManager({
   }, [refreshKey]);
 
   useEffect(() => {
-    setRevenueAmounts(
+    setSpcRevenueAmounts(
       getApbdesaRevenueAmounts(
         revenues,
         selectedSubdistrict,
@@ -5842,6 +5852,54 @@ function ApbdesaManager({
       ),
     );
   }, [revenues, selectedSubdistrict, selectedVillage]);
+
+  useEffect(() => {
+    setRevenueAmounts(
+      getApbdesaRevenueAmounts(
+        revenues,
+        revenueSubdistrict,
+        revenueVillage,
+      ),
+    );
+  }, [revenues, revenueSubdistrict, revenueVillage]);
+
+  async function handleRevenueSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const revenueRecords: ApbdesaRevenue[] = apbdesaFundingSources.map((source) => ({
+      subdistrict: revenueSubdistrict,
+      village: revenueVillage,
+      funding_source: source,
+      amount: Number(formData.get(`revenue_amount_${source}`) ?? 0),
+    }));
+
+    if (
+      !revenueSubdistrict ||
+      !revenueVillage ||
+      revenueRecords.some((item) => !Number.isFinite(item.amount) || item.amount < 0)
+    ) {
+      setErrorMessage("Lengkapi Kecamatan, Desa, dan pendapatan setiap sumber dana.");
+      return;
+    }
+
+    setSavingRevenue(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      await saveApbdesaRevenues(
+        revenueSubdistrict,
+        revenueVillage,
+        revenueRecords,
+      );
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage("Pendapatan desa per sumber dana berhasil disimpan.");
+    } catch (error: unknown) {
+      setErrorMessage(`Pendapatan desa gagal disimpan: ${getErrorMessage(error)}`);
+    } finally {
+      setSavingRevenue(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -5862,16 +5920,6 @@ function ApbdesaManager({
       const amount = Number(formData.get(`funding_amount_${source}`) ?? 0);
       return !Number.isFinite(amount) || amount < 0;
     });
-    const hasInvalidRevenue = apbdesaFundingSources.some((source) => {
-      const amount = Number(formData.get(`revenue_amount_${source}`) ?? 0);
-      const existingPayout = getExistingApbdesaPayout(
-        records,
-        selectedSubdistrict,
-        selectedVillage,
-        source,
-      );
-      return !Number.isFinite(amount) || amount < existingPayout;
-    });
 
     if (
       !selectedSubdistrict ||
@@ -5879,7 +5927,6 @@ function ApbdesaManager({
       !spcNumber ||
       !spcDate ||
       hasInvalidAmount ||
-      hasInvalidRevenue ||
       funding_sources.length === 0 ||
       !spcFile
     ) {
@@ -5897,9 +5944,7 @@ function ApbdesaManager({
         selectedVillage,
         item.source,
       );
-      const revenueAmount = Number(
-        formData.get(`revenue_amount_${item.source}`) ?? 0,
-      );
+      const revenueAmount = spcRevenueAmounts[item.source];
       return existingPayout + item.amount > revenueAmount;
     });
     if (exceedingSource) {
@@ -5937,19 +5982,12 @@ function ApbdesaManager({
         spc_name: uploadedSpc.name,
         note,
       };
-      const revenueRecords: ApbdesaRevenue[] = apbdesaFundingSources.map((source) => ({
-        subdistrict: selectedSubdistrict,
-        village: selectedVillage,
-        funding_source: source,
-        amount: Number(formData.get(`revenue_amount_${source}`) ?? 0),
-      }));
-      await createApbdesaRecord(record, revenueRecords);
+      await createApbdesaRecord(record);
       saved = true;
       form.reset();
       setSelectedSubdistrict("Senori");
       setSelectedVillage("");
       setFundingAmounts({ ...emptyApbdesaFundingAmounts });
-      setRevenueAmounts({ ...emptyApbdesaFundingAmounts });
       setRefreshKey((current) => current + 1);
       setSuccessMessage("Data APBDesa dan SPC berhasil disimpan.");
     } catch (error: unknown) {
@@ -6020,7 +6058,73 @@ function ApbdesaManager({
       </section>
 
       {canManage ? (
-        <section className="announcement-editor apbdesa-editor">
+        <>
+          <section className="announcement-editor apbdesa-editor">
+            <div className="announcement-editor-heading">
+              <span className="module-info-icon"><FileText size={17} /></span>
+              <div><h2>Input Pendapatan Desa</h2><p>Atur pendapatan per sumber dana untuk setiap desa. Nilai ini akan dipakai otomatis saat input SPC.</p></div>
+            </div>
+            <form className="announcement-form" onSubmit={handleRevenueSubmit}>
+              <div className="apbdesa-form-grid">
+                <label className="announcement-field">
+                  <span>Kecamatan</span>
+                  <select
+                    value={revenueSubdistrict}
+                    onChange={(event) => {
+                      setRevenueSubdistrict(event.target.value);
+                      setRevenueVillage("");
+                    }}
+                    required
+                  >
+                    <option value="">Pilih Kecamatan</option>
+                    {data.subdistricts.map((subdistrict) => (
+                      <option value={subdistrict.name} key={subdistrict.id}>{subdistrict.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="announcement-field">
+                  <span>Desa</span>
+                  <select
+                    value={revenueVillage}
+                    onChange={(event) => setRevenueVillage(event.target.value)}
+                    disabled={!revenueSubdistrict}
+                    required
+                  >
+                    <option value="">Pilih Desa</option>
+                    {revenueVillages.map((village) => (
+                      <option value={village.name} key={village.id}>{village.name}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className="apbdesa-funding-grid">
+                {apbdesaFundingSources.map((source) => (
+                  <label className="announcement-field" key={source}>
+                    <span>Pendapatan {source}</span>
+                    <input
+                      name={`revenue_amount_${source}`}
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={revenueAmounts[source]}
+                      onChange={(event) => {
+                        const value = Number(event.target.value);
+                        setRevenueAmounts((current) => ({
+                          ...current,
+                          [source]: Number.isFinite(value) ? value : 0,
+                        }));
+                      }}
+                    />
+                  </label>
+                ))}
+              </div>
+              <button className="announcement-submit" type="submit" disabled={savingRevenue || !supabase}>
+                {savingRevenue ? "Menyimpan..." : "Simpan pendapatan desa"}
+                {!savingRevenue && <ArrowRight size={16} />}
+              </button>
+            </form>
+          </section>
+          <section className="announcement-editor apbdesa-editor">
           <div className="announcement-editor-heading">
             <span className="module-info-icon"><FileText size={17} /></span>
             <div><h2>Input SPC APBDesa</h2><p>Masukkan data pencairan dan unggah Surat Pengantar Camat.</p></div>
@@ -6076,28 +6180,12 @@ function ApbdesaManager({
                 );
                 const availableIncome = Math.max(
                   0,
-                  revenueAmounts[source] - existingPayout,
+                  spcRevenueAmounts[source] - existingPayout,
                 );
                 return (
                   <div className="apbdesa-funding-card" key={source}>
                     <strong>{source}</strong>
-                    <label className="announcement-field">
-                      <span>Pendapatan desa</span>
-                      <input
-                        name={`revenue_amount_${source}`}
-                        type="number"
-                        min={existingPayout}
-                        step="1"
-                        value={revenueAmounts[source]}
-                        onChange={(event) => {
-                          const value = Number(event.target.value);
-                          setRevenueAmounts((current) => ({
-                            ...current,
-                            [source]: Number.isFinite(value) ? value : 0,
-                          }));
-                        }}
-                      />
-                    </label>
+                    <small>Pendapatan: {formatRupiah(spcRevenueAmounts[source])}</small>
                     <label className="announcement-field">
                       <span>Pencairan SPC</span>
                       <input
@@ -6143,7 +6231,8 @@ function ApbdesaManager({
               {!saving && <ArrowRight size={16} />}
             </button>
           </form>
-        </section>
+          </section>
+        </>
       ) : (
         <div className="apbdesa-readonly"><ShieldCheck size={17} /><span>Data APBDesa dapat dilihat publik. Input hanya untuk admin atau superadmin.</span></div>
       )}

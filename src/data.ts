@@ -625,7 +625,6 @@ export async function fetchApbdesaRevenues(): Promise<ApbdesaRevenue[]> {
 
 export async function createApbdesaRecord(
   record: NewApbdesaRecord,
-  revenues: ApbdesaRevenue[],
 ): Promise<void> {
   if (!supabase) {
     throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
@@ -644,6 +643,26 @@ export async function createApbdesaRecord(
     p_spc_path: record.spc_path,
     p_spc_name: record.spc_name,
     p_note: record.note,
+  });
+  if (error) throw error;
+}
+
+export async function saveApbdesaRevenues(
+  subdistrict: string,
+  village: string,
+  revenues: ApbdesaRevenue[],
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk untuk menginput pendapatan APBDesa.");
+
+  const { error } = await supabase.rpc("save_apbdesa_revenues", {
+    p_subdistrict: subdistrict,
+    p_village: village,
     p_revenues: revenues,
   });
   if (error) throw error;
