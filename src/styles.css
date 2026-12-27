@@ -347,6 +347,37 @@ h1, h2, h3, p { margin-top: 0; }
 .module-empty-panel h2 { color: #35463b; font: 700 15px var(--serif); margin: 14px 0 6px; }
 .module-empty-panel p { max-width: 380px; color: #94a097; font-size: 9px; line-height: 1.6; }
 .module-empty-panel button { display: flex; gap: 7px; align-items: center; border: 0; border-radius: 6px; padding: 9px 12px; color: white; background: #37694f; font-size: 9px; }
+.pkk-welcome { background: linear-gradient(110deg, #285640, #527a5d); }
+.pkk-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
+.pkk-summary-card { display: flex; align-items: center; gap: 11px; padding: 13px 15px; border: 1px solid #e8eee9; border-radius: 11px; background: #fff; }
+.pkk-summary-icon { width: 34px; height: 34px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 9px; color: #64866d; background: #eff5f0; }
+.pkk-summary-green { color: #597e68; background: #edf4ef; }
+.pkk-summary-amber { color: #a77a48; background: #faf3e9; }
+.pkk-summary-card strong { display: block; color: #35463b; font: 700 17px/1.2 var(--serif); }
+.pkk-summary-card div > span { display: block; margin-top: 3px; color: #8b988f; font-size: 9px; }
+.pkk-directory { padding: 18px; }
+.pkk-result-count { color: #718277; font-size: 10px; font-weight: 600; white-space: nowrap; }
+.pkk-controls { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(220px, .65fr); gap: 9px; }
+.pkk-search { display: flex; align-items: center; gap: 8px; min-width: 0; height: 38px; padding: 0 10px; border: 1px solid #e1e9e3; border-radius: 8px; color: #8a9a8f; background: #fff; }
+.pkk-search:focus-within { border-color: #82b192; box-shadow: 0 0 0 3px #78aa8720; }
+.pkk-search input { width: 100%; min-width: 0; border: 0; outline: 0; color: #31483a; background: transparent; font-size: 10px; }
+.pkk-search input::placeholder { color: #a5b0a8; }
+.pkk-controls select { width: 100%; min-width: 0; height: 38px; padding: 0 9px; border: 1px solid #e1e9e3; border-radius: 8px; outline: 0; color: #52665a; background: #fff; font: 400 10px "DM Sans", sans-serif; }
+.pkk-controls select:focus { border-color: #82b192; box-shadow: 0 0 0 3px #78aa8720; }
+.pkk-pokja-list { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+.pkk-pokja-card { overflow: hidden; border: 1px solid #e7eee8; border-radius: 11px; background: #fff; }
+.pkk-pokja-heading { display: flex; align-items: flex-start; gap: 12px; padding: 15px; background: #f6f9f6; }
+.pkk-pokja-number { width: 38px; height: 38px; display: grid; flex: 0 0 auto; place-items: center; border-radius: 10px; color: #fff; background: #47755a; font: 700 15px var(--serif); }
+.pkk-pokja-heading div > span { color: #668471; font-size: 8px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
+.pkk-pokja-heading h3 { margin: 3px 0 5px; color: #35463b; font: 700 13px var(--serif); }
+.pkk-pokja-heading p { margin: 0; color: #7f8e84; font-size: 9px; line-height: 1.55; }
+.pkk-activity-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
+.pkk-activity-card { padding: 13px; border: 1px solid #e9eeea; border-radius: 9px; background: #fff; }
+.pkk-activity-date { display: flex; align-items: center; gap: 5px; color: #76907d; font-size: 8px; font-weight: 600; }
+.pkk-activity-card h4 { margin: 8px 0 6px; color: #35463b; font-size: 11px; }
+.pkk-activity-card p { margin: 0 0 9px; color: #748179; font-size: 9px; line-height: 1.55; }
+.pkk-activity-location { display: flex; align-items: center; gap: 4px; color: #96a39b; font-size: 8px; }
+.pkk-back-button { align-self: flex-start; display: flex; gap: 7px; align-items: center; margin-top: 15px; border: 0; border-radius: 6px; padding: 9px 12px; color: #fff; background: #37694f; font-size: 9px; }
 .aparatur-welcome { background: linear-gradient(110deg, #285640, #527a5d); }
 .aparatur-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 16px 0; }
 .aparatur-stat-card { display: flex; align-items: center; gap: 11px; padding: 13px 15px; border: 1px solid #e8eee9; border-radius: 11px; background: #fff; }
@@ -615,6 +646,19 @@ h1, h2, h3, p { margin-top: 0; }
   .module-info-grid { grid-template-columns: 1fr; gap: 8px; margin: 12px 0; }
   .module-info-card { padding: 11px; }
   .module-empty-panel { min-height: 190px; }
+  .pkk-summary { gap: 6px; margin: 10px 0; }
+  .pkk-summary-card { flex-direction: column; align-items: flex-start; gap: 6px; padding: 9px; }
+  .pkk-summary-icon { width: 30px; height: 30px; }
+  .pkk-summary-card strong { font-size: 15px; }
+  .pkk-summary-card div > span { font-size: 7px; }
+  .pkk-directory { padding: 13px; }
+  .pkk-controls { grid-template-columns: 1fr; }
+  .pkk-pokja-heading { padding: 12px; }
+  .pkk-pokja-heading h3 { font-size: 11px; }
+  .pkk-pokja-heading p { font-size: 8px; }
+  .pkk-pokja-number { width: 34px; height: 34px; font-size: 13px; }
+  .pkk-activity-list { grid-template-columns: 1fr; padding: 9px; }
+  .pkk-activity-card { padding: 11px; }
   .aparatur-stats { gap: 6px; margin: 10px 0; }
   .aparatur-stat-card { flex-direction: column; align-items: flex-start; gap: 6px; padding: 9px; }
   .aparatur-stat-icon { width: 27px; height: 27px; }

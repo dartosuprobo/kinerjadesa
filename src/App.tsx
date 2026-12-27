@@ -101,6 +101,7 @@ import {
 } from "./data";
 import { aparaturRecords } from "./aparaturData";
 import { bpdRecords } from "./bpdData";
+import { pkkPokjaRecords } from "./pkkData";
 
 const navigation = [
   { label: "Beranda", icon: Home },
@@ -488,6 +489,8 @@ function App() {
                 setLoginOpen(true);
               }}
             />
+          ) : activeModule === "PKK" ? (
+            <PkkModule onBack={() => chooseModule("Beranda")} />
           ) : activeModule === "Profil" ? (
             <ProfileView
               user={authUser}
@@ -3982,6 +3985,131 @@ function ModuleView({ module, onBack }: { module: string; onBack: () => void }) 
         <p>Konten layanan ini akan segera tersedia. Untuk bantuan, silakan hubungi admin Kabupaten Tuban.</p>
         <button onClick={onBack}>Kembali ke beranda <ArrowRight size={15} /></button>
       </div>
+    </div>
+  );
+}
+
+function PkkModule({ onBack }: { onBack: () => void }) {
+  const [selectedPokja, setSelectedPokja] = useState("semua");
+  const [query, setQuery] = useState("");
+  const normalizedQuery = query.trim().toLocaleLowerCase("id-ID");
+  const totalActivities = pkkPokjaRecords.reduce(
+    (total, pokja) => total + pokja.activities.length,
+    0,
+  );
+  const visiblePokja = pkkPokjaRecords
+    .filter((pokja) => selectedPokja === "semua" || pokja.id === selectedPokja)
+    .map((pokja) => {
+      const pokjaMatches = [pokja.label, pokja.name, pokja.description]
+        .some((value) => value.toLocaleLowerCase("id-ID").includes(normalizedQuery));
+      return {
+        ...pokja,
+        activities: pokjaMatches
+          ? pokja.activities
+          : pokja.activities.filter((activity) =>
+              [activity.title, activity.description, activity.location]
+                .some((value) => value.toLocaleLowerCase("id-ID").includes(normalizedQuery)),
+            ),
+      };
+    })
+    .filter((pokja) => !normalizedQuery || pokja.activities.length > 0);
+
+  return (
+    <div className="module-page">
+      <div className="module-breadcrumb"><span>Beranda</span><ChevronRight size={14} /><strong>PKK</strong></div>
+      <section className="module-welcome pkk-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">PEMBERDAYAAN KELUARGA</span>
+          <h1>PKK Desa</h1>
+          <p>Informasi program dan kegiatan Pemberdayaan Kesejahteraan Keluarga berdasarkan kelompok kerja.</p>
+          <div className="module-date"><CalendarDays size={15} /> Kegiatan tahun 2026</div>
+        </div>
+        <div className="module-art"><span><HandHeart size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      <section className="pkk-summary">
+        <div className="pkk-summary-card">
+          <span className="pkk-summary-icon"><UsersRound size={18} /></span>
+          <div><strong>{pkkPokjaRecords.length}</strong><span>Pokja aktif</span></div>
+        </div>
+        <div className="pkk-summary-card">
+          <span className="pkk-summary-icon pkk-summary-green"><ClipboardCheck size={18} /></span>
+          <div><strong>{totalActivities}</strong><span>Kegiatan tercatat</span></div>
+        </div>
+        <div className="pkk-summary-card">
+          <span className="pkk-summary-icon pkk-summary-amber"><CalendarDays size={18} /></span>
+          <div><strong>2026</strong><span>Periode kegiatan</span></div>
+        </div>
+      </section>
+
+      <section className="section-block pkk-directory">
+        <div className="section-heading">
+          <div>
+            <span className="section-eyebrow">PROGRAM PER POKJA</span>
+            <h2>Kegiatan PKK</h2>
+          </div>
+          <span className="pkk-result-count">
+            {visiblePokja.reduce((total, pokja) => total + pokja.activities.length, 0)} kegiatan
+          </span>
+        </div>
+        <div className="pkk-controls">
+          <label className="pkk-search">
+            <Search size={15} />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Cari kegiatan, lokasi, atau Pokja..."
+              aria-label="Cari kegiatan PKK"
+            />
+          </label>
+          <select
+            value={selectedPokja}
+            onChange={(event) => setSelectedPokja(event.target.value)}
+            aria-label="Filter Pokja"
+          >
+            <option value="semua">Semua Pokja</option>
+            {pkkPokjaRecords.map((pokja) => (
+              <option value={pokja.id} key={pokja.id}>{pokja.label} - {pokja.name}</option>
+            ))}
+          </select>
+        </div>
+
+        {visiblePokja.length > 0 ? (
+          <div className="pkk-pokja-list">
+            {visiblePokja.map((pokja) => (
+              <article className="pkk-pokja-card" key={pokja.id}>
+                <header className="pkk-pokja-heading">
+                  <span className="pkk-pokja-number">{pokja.label.replace("Pokja ", "")}</span>
+                  <div>
+                    <span>{pokja.label}</span>
+                    <h3>{pokja.name}</h3>
+                    <p>{pokja.description}</p>
+                  </div>
+                </header>
+                <div className="pkk-activity-list">
+                  {pokja.activities.map((activity) => (
+                    <article className="pkk-activity-card" key={`${pokja.id}-${activity.title}`}>
+                      <div className="pkk-activity-date">
+                        <CalendarDays size={13} />
+                        <span>{formatDate(activity.date)}</span>
+                      </div>
+                      <h4>{activity.title}</h4>
+                      <p>{activity.description}</p>
+                      <span className="pkk-activity-location"><MapPin size={12} /> {activity.location}</span>
+                    </article>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <EmptyState label="Kegiatan PKK tidak ditemukan. Coba ubah kata kunci atau filter." />
+        )}
+      </section>
+
+      <button className="pkk-back-button" type="button" onClick={onBack}>
+        Kembali ke beranda <ArrowRight size={15} />
+      </button>
     </div>
   );
 }
