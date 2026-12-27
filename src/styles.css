@@ -396,6 +396,12 @@ h1, h2, h3, p { margin-top: 0; }
 .posyandu-spm-wide { grid-column: 1 / -1; }
 .posyandu-spm-detail-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; grid-column: 1 / -1; padding: 10px; border: 1px solid #edf1ee; border-radius: 9px; background: #fff; }
 .posyandu-spm-detail-full { grid-column: 1 / -1; }
+.posyandu-spm-detail-group { margin: 0; padding: 10px; border: 1px solid #e6ece8; border-radius: 8px; }
+.posyandu-spm-detail-group legend { padding: 0 5px; color: #52665a; font-size: 9px; font-weight: 700; }
+.posyandu-spm-detail-subgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.posyandu-spm-detail-immunization { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; padding: 8px; border: 1px solid #edf1ee; border-radius: 8px; background: #fbfcfb; }
+.posyandu-spm-detail-immunization > strong { grid-column: 1 / -1; color: #52665a; font-size: 9px; }
+.posyandu-spm-detail-note { padding: 8px 10px; border-left: 3px solid #87ad93; color: #718277; background: #f4f8f5; font-size: 8px; line-height: 1.5; }
 .posyandu-spm-checkboxes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 0; padding: 10px; border: 1px solid #e6ece8; border-radius: 8px; }
 .posyandu-spm-checkboxes legend { padding: 0 4px; color: #52665a; font-size: 9px; font-weight: 700; }
 .posyandu-spm-checkboxes label { display: flex; align-items: center; gap: 6px; color: #617068; font-size: 8px; }
@@ -722,6 +728,7 @@ h1, h2, h3, p { margin-top: 0; }
   .posyandu-spm-number { grid-column: 1 / -1; }
   .posyandu-spm-field-label, .posyandu-spm-status, .posyandu-spm-wide, .posyandu-spm-detail-grid { grid-column: 1 / -1; }
   .posyandu-spm-detail-grid { grid-template-columns: 1fr; }
+  .posyandu-spm-detail-subgrid, .posyandu-spm-detail-immunization { grid-template-columns: 1fr; }
   .posyandu-spm-checkboxes { grid-template-columns: 1fr; }
   .posyandu-spm-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .posyandu-recap-controls { grid-template-columns: 1fr; }

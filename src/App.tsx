@@ -135,16 +135,82 @@ const posyanduSpmLabels = [
   "Sosial",
 ] as const;
 
-const posyanduSpmDataHints = [
-  "Jumlah anak mengikuti pendidikan",
-  "Jumlah target kunjungan ke Posga",
-  "Data wilayah, air bersih, dan sanitasi",
-  "Data perumahan dan kondisi tempat tinggal",
-  "Data ketertiban dan linmas",
-  "Data sosial dan kegiatan UMKM",
-] as const;
-
 const posyanduSpmDetailLabels: Record<string, string> = {
+  age_3_4_total_male: "Anak usia 3-4 tahun - total laki-laki",
+  age_3_4_total_female: "Anak usia 3-4 tahun - total perempuan",
+  age_3_4_school_male: "Anak usia 3-4 tahun - sudah sekolah laki-laki",
+  age_3_4_school_female: "Anak usia 3-4 tahun - sudah sekolah perempuan",
+  age_3_4_no_school_male: "Anak usia 3-4 tahun - belum sekolah laki-laki",
+  age_3_4_no_school_female: "Anak usia 3-4 tahun - belum sekolah perempuan",
+  age_5_6_total_male: "Anak usia 5-6 tahun - total laki-laki",
+  age_5_6_total_female: "Anak usia 5-6 tahun - total perempuan",
+  age_5_6_school_male: "Anak usia 5-6 tahun - sudah sekolah laki-laki",
+  age_5_6_school_female: "Anak usia 5-6 tahun - sudah sekolah perempuan",
+  age_5_6_no_school_male: "Anak usia 5-6 tahun - belum sekolah laki-laki",
+  age_5_6_no_school_female: "Anak usia 5-6 tahun - belum sekolah perempuan",
+  age_7_12_total_male: "Anak usia 7-12 tahun - total laki-laki",
+  age_7_12_total_female: "Anak usia 7-12 tahun - total perempuan",
+  age_7_12_school_male: "Anak usia 7-12 tahun - sudah sekolah laki-laki",
+  age_7_12_school_female: "Anak usia 7-12 tahun - sudah sekolah perempuan",
+  age_7_12_no_school_male: "Anak usia 7-12 tahun - belum sekolah laki-laki",
+  age_7_12_no_school_female: "Anak usia 7-12 tahun - belum sekolah perempuan",
+  age_13_15_total_male: "Anak usia 13-15 tahun - total laki-laki",
+  age_13_15_total_female: "Anak usia 13-15 tahun - total perempuan",
+  age_13_15_school_male: "Anak usia 13-15 tahun - sudah sekolah laki-laki",
+  age_13_15_school_female: "Anak usia 13-15 tahun - sudah sekolah perempuan",
+  age_13_15_no_school_male: "Anak usia 13-15 tahun - belum sekolah laki-laki",
+  age_13_15_no_school_female: "Anak usia 13-15 tahun - belum sekolah perempuan",
+  age_16_18_total_male: "Anak usia 16-18 tahun - total laki-laki",
+  age_16_18_total_female: "Anak usia 16-18 tahun - total perempuan",
+  age_16_18_school_male: "Anak usia 16-18 tahun - sudah sekolah laki-laki",
+  age_16_18_school_female: "Anak usia 16-18 tahun - sudah sekolah perempuan",
+  age_16_18_no_school_male: "Anak usia 16-18 tahun - belum sekolah laki-laki",
+  age_16_18_no_school_female: "Anak usia 16-18 tahun - belum sekolah perempuan",
+  infant_0_59_total_male: "Sasaran bayi usia 0-59 bulan - laki-laki",
+  infant_0_59_total_female: "Sasaran bayi usia 0-59 bulan - perempuan",
+  infant_0_59_visit_male: "Berkunjung Posga bayi usia 0-59 bulan - laki-laki",
+  infant_0_59_visit_female: "Berkunjung Posga bayi usia 0-59 bulan - perempuan",
+  toddler_1_5_total_male: "Sasaran balita usia 1-5 tahun - laki-laki",
+  toddler_1_5_total_female: "Sasaran balita usia 1-5 tahun - perempuan",
+  toddler_1_5_visit_male: "Berkunjung Posga balita usia 1-5 tahun - laki-laki",
+  toddler_1_5_visit_female: "Berkunjung Posga balita usia 1-5 tahun - perempuan",
+  teen_10_18_total_male: "Sasaran remaja usia 10-18 tahun - laki-laki",
+  teen_10_18_total_female: "Sasaran remaja usia 10-18 tahun - perempuan",
+  teen_10_18_visit_male: "Berkunjung Posga remaja usia 10-18 tahun - laki-laki",
+  teen_10_18_visit_female: "Berkunjung Posga remaja usia 10-18 tahun - perempuan",
+  pus_total_male: "Sasaran PUS - laki-laki",
+  pus_total_female: "Sasaran PUS - perempuan",
+  pus_visit_male: "Berkunjung Posga PUS - laki-laki",
+  pus_visit_female: "Berkunjung Posga PUS - perempuan",
+  elderly_total_male: "Sasaran lansia - laki-laki",
+  elderly_total_female: "Sasaran lansia - perempuan",
+  elderly_visit_male: "Berkunjung Posga lansia - laki-laki",
+  elderly_visit_female: "Berkunjung Posga lansia - perempuan",
+  immunization_hepatitis_b_male: "Imunisasi Hepatitis B - laki-laki",
+  immunization_hepatitis_b_female: "Imunisasi Hepatitis B - perempuan",
+  immunization_bcg_male: "Imunisasi BCG - laki-laki",
+  immunization_bcg_female: "Imunisasi BCG - perempuan",
+  immunization_polio_male: "Imunisasi Polio - laki-laki",
+  immunization_polio_female: "Imunisasi Polio - perempuan",
+  immunization_dpt_hb_hib_male: "Imunisasi DPT-HB-Hib - laki-laki",
+  immunization_dpt_hb_hib_female: "Imunisasi DPT-HB-Hib - perempuan",
+  immunization_ipv_male: "Imunisasi IPV - laki-laki",
+  immunization_ipv_female: "Imunisasi IPV - perempuan",
+  immunization_campak_rubela_male: "Imunisasi Campak/Rubela - laki-laki",
+  immunization_campak_rubela_female: "Imunisasi Campak/Rubela - perempuan",
+  infant_deaths: "Jumlah kejadian kematian bayi",
+  maternal_deaths: "Jumlah kematian ibu",
+  toddler_2t_male: "Jumlah balita 2T - laki-laki",
+  toddler_2t_female: "Jumlah balita 2T - perempuan",
+  toddler_pre_stunting_male: "Jumlah balita pra-stunting - laki-laki",
+  toddler_pre_stunting_female: "Jumlah balita pra-stunting - perempuan",
+  toddler_stunting_male: "Jumlah balita stunting - laki-laki",
+  toddler_stunting_female: "Jumlah balita stunting - perempuan",
+  pregnant_high_risk: "Jumlah ibu hamil risiko tinggi",
+  measured_visit_male: "Jumlah kunjungan sasaran terukur - laki-laki",
+  measured_visit_female: "Jumlah kunjungan sasaran terukur - perempuan",
+  hypertension_visit_male: "Jumlah kunjungan sasaran terukur >140/90 mmHg - laki-laki",
+  hypertension_visit_female: "Jumlah kunjungan sasaran terukur >140/90 mmHg - perempuan",
   houses_in_area: "Jumlah rumah dalam wilayah",
   households_in_area: "Jumlah KK yang tinggal dalam wilayah",
   households_without_healthy_toilet: "Jumlah KK yang tidak mengakses jamban sehat",
@@ -4115,7 +4181,68 @@ function PosyanduManager({
     const reportingMonth = String(formData.get("reporting_month") ?? "");
     const spmIndicators = Array.from({ length: 6 }, (_, index) => {
       const details: Record<string, string | number | string[]> = {};
-      if (index === 2) {
+      const detailNumber = (key: string) =>
+        Number(formData.get(`spm_detail_${index}_${key}`));
+
+      if (index === 0) {
+        [
+          "age_3_4",
+          "age_5_6",
+          "age_7_12",
+          "age_13_15",
+          "age_16_18",
+        ].forEach((prefix) => {
+          details[`${prefix}_total_male`] = detailNumber(`${prefix}_total_male`);
+          details[`${prefix}_total_female`] = detailNumber(`${prefix}_total_female`);
+          details[`${prefix}_school_male`] = detailNumber(`${prefix}_school_male`);
+          details[`${prefix}_school_female`] = detailNumber(`${prefix}_school_female`);
+          details[`${prefix}_no_school_male`] = detailNumber(`${prefix}_no_school_male`);
+          details[`${prefix}_no_school_female`] = detailNumber(`${prefix}_no_school_female`);
+        });
+      } else if (index === 1) {
+        [
+          "infant_0_59",
+          "toddler_1_5",
+          "teen_10_18",
+          "pus",
+          "elderly",
+        ].forEach((prefix) => {
+          details[`${prefix}_total_male`] = detailNumber(`${prefix}_total_male`);
+          details[`${prefix}_total_female`] = detailNumber(`${prefix}_total_female`);
+          details[`${prefix}_visit_male`] = detailNumber(`${prefix}_visit_male`);
+          details[`${prefix}_visit_female`] = detailNumber(`${prefix}_visit_female`);
+        });
+        [
+          "hepatitis_b",
+          "bcg",
+          "polio",
+          "dpt_hb_hib",
+          "ipv",
+          "campak_rubela",
+        ].forEach((prefix) => {
+          details[`immunization_${prefix}_male`] =
+            detailNumber(`immunization_${prefix}_male`);
+          details[`immunization_${prefix}_female`] =
+            detailNumber(`immunization_${prefix}_female`);
+        });
+        [
+          "infant_deaths",
+          "maternal_deaths",
+          "toddler_2t_male",
+          "toddler_2t_female",
+          "toddler_pre_stunting_male",
+          "toddler_pre_stunting_female",
+          "toddler_stunting_male",
+          "toddler_stunting_female",
+          "pregnant_high_risk",
+          "measured_visit_male",
+          "measured_visit_female",
+          "hypertension_visit_male",
+          "hypertension_visit_female",
+        ].forEach((key) => {
+          details[key] = detailNumber(key);
+        });
+      } else if (index === 2) {
         details.houses_in_area = Number(formData.get("spm_detail_2_houses_in_area"));
         details.households_in_area = Number(formData.get("spm_detail_2_households_in_area"));
         details.households_without_healthy_toilet = Number(
@@ -4177,13 +4304,15 @@ function PosyanduManager({
       !selectedVillage ||
       !reportingMonth ||
       spmIndicators.some(
-        (indicator, index) =>
+        (indicator) =>
           !indicator.label ||
           !indicator.readiness_status ||
-          (index < 2 && (!indicator.subject_data || !indicator.measurement_result)),
+          Object.values(indicator.details ?? {}).some(
+            (value) => typeof value === "number" && !Number.isFinite(value),
+          ),
       )
     ) {
-      setErrorMessage("Lengkapi Kecamatan, Desa, periode, data sasaran, hasil ukur, dan seluruh indikator SPM.");
+      setErrorMessage("Lengkapi Kecamatan, Desa, periode, dan seluruh detail indikator 6 SPM.");
       return;
     }
 
@@ -4296,6 +4425,146 @@ function PosyanduManager({
         />
       </label>
     );
+
+    if (index === 0) {
+      const ageGroups = [
+        ["anak usia 3-4 tahun", "age_3_4"],
+        ["anak usia 5-6 tahun", "age_5_6"],
+        ["anak usia 7-12 tahun", "age_7_12"],
+        ["anak usia 13-15 tahun", "age_13_15"],
+        ["anak usia 16-18 tahun", "age_16_18"],
+      ] as const;
+      return (
+        <div className="posyandu-spm-detail-grid">
+          {ageGroups.map(([title, prefix]) => (
+            <fieldset className="posyandu-spm-detail-group posyandu-spm-detail-full" key={prefix}>
+              <legend>{title}</legend>
+              <div className="posyandu-spm-detail-subgrid">
+                {numberField(`${prefix}_total_male`, "Total laki-laki", `${prefix}_total_male`)}
+                {numberField(`${prefix}_total_female`, "Total perempuan", `${prefix}_total_female`)}
+                {numberField(`${prefix}_school_male`, "Sudah sekolah - laki-laki", `${prefix}_school_male`)}
+                {numberField(`${prefix}_school_female`, "Sudah sekolah - perempuan", `${prefix}_school_female`)}
+                {numberField(`${prefix}_no_school_male`, "Belum sekolah - laki-laki", `${prefix}_no_school_male`)}
+                {numberField(`${prefix}_no_school_female`, "Belum sekolah - perempuan", `${prefix}_no_school_female`)}
+              </div>
+            </fieldset>
+          ))}
+          <div className="posyandu-spm-detail-note posyandu-spm-detail-full">
+            Jumlah anak belum sekolah dihitung otomatis dari total anak dikurangi anak yang sudah mengikuti pendidikan.
+          </div>
+        </div>
+      );
+    }
+
+    if (index === 1) {
+      const targetGroups = [
+        ["Sasaran bayi usia 0-59 bulan", "infant_0_59"],
+        ["Sasaran balita usia 1-5 tahun", "toddler_1_5"],
+        ["Sasaran remaja usia 10-18 tahun", "teen_10_18"],
+        ["Sasaran PUS", "pus"],
+        ["Sasaran lansia", "elderly"],
+      ] as const;
+      const immunizations = [
+        ["Hepatitis B", "hepatitis_b"],
+        ["BCG", "bcg"],
+        ["Polio", "polio"],
+        ["DPT-HB-Hib", "dpt_hb_hib"],
+        ["IPV", "ipv"],
+        ["Campak / Rubela", "campak_rubela"],
+      ] as const;
+      return (
+        <div className="posyandu-spm-detail-grid">
+          {targetGroups.map(([title, prefix]) => (
+            <fieldset className="posyandu-spm-detail-group posyandu-spm-detail-full" key={prefix}>
+              <legend>{title}</legend>
+              <div className="posyandu-spm-detail-subgrid">
+                {numberField(`${prefix}_total_male`, "Jumlah sasaran - laki-laki", `${prefix}_total_male`)}
+                {numberField(`${prefix}_total_female`, "Jumlah sasaran - perempuan", `${prefix}_total_female`)}
+                {numberField(`${prefix}_visit_male`, "Berkunjung Posga - laki-laki", `${prefix}_visit_male`)}
+                {numberField(`${prefix}_visit_female`, "Berkunjung Posga - perempuan", `${prefix}_visit_female`)}
+              </div>
+            </fieldset>
+          ))}
+          <div className="posyandu-spm-detail-note posyandu-spm-detail-full">
+            Isi jumlah sasaran dan jumlah yang berkunjung pada kegiatan Posga untuk setiap sasaran.
+          </div>
+          <fieldset className="posyandu-spm-detail-group posyandu-spm-detail-full">
+            <legend>Jumlah imunisasi yang dilakukan</legend>
+            <div className="posyandu-spm-detail-subgrid">
+              {immunizations.map(([title, prefix]) => (
+                <div className="posyandu-spm-detail-immunization" key={prefix}>
+                  <strong>{title}</strong>
+                  {numberField(
+                    `immunization_${prefix}_male`,
+                    "Jumlah laki-laki",
+                    `immunization_${prefix}_male`,
+                  )}
+                  {numberField(
+                    `immunization_${prefix}_female`,
+                    "Jumlah perempuan",
+                    `immunization_${prefix}_female`,
+                  )}
+                </div>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="posyandu-spm-detail-group posyandu-spm-detail-full">
+            <legend>Kejadian dan kondisi kesehatan</legend>
+            <div className="posyandu-spm-detail-subgrid">
+              {numberField("infant_deaths", "Jumlah kejadian kematian bayi", "infant_deaths")}
+              {numberField("maternal_deaths", "Jumlah kematian ibu", "maternal_deaths")}
+              {numberField("toddler_2t_male", "Jumlah balita 2T - laki-laki", "toddler_2t_male")}
+              {numberField("toddler_2t_female", "Jumlah balita 2T - perempuan", "toddler_2t_female")}
+              {numberField(
+                "toddler_pre_stunting_male",
+                "Jumlah balita pra-stunting - laki-laki",
+                "toddler_pre_stunting_male",
+              )}
+              {numberField(
+                "toddler_pre_stunting_female",
+                "Jumlah balita pra-stunting - perempuan",
+                "toddler_pre_stunting_female",
+              )}
+              {numberField(
+                "toddler_stunting_male",
+                "Jumlah balita stunting - laki-laki",
+                "toddler_stunting_male",
+              )}
+              {numberField(
+                "toddler_stunting_female",
+                "Jumlah balita stunting - perempuan",
+                "toddler_stunting_female",
+              )}
+              {numberField(
+                "pregnant_high_risk",
+                "Jumlah ibu hamil risiko tinggi",
+                "pregnant_high_risk",
+              )}
+              {numberField(
+                "measured_visit_male",
+                "Jumlah kunjungan sasaran terukur - laki-laki",
+                "measured_visit_male",
+              )}
+              {numberField(
+                "measured_visit_female",
+                "Jumlah kunjungan sasaran terukur - perempuan",
+                "measured_visit_female",
+              )}
+              {numberField(
+                "hypertension_visit_male",
+                "Jumlah kunjungan sasaran terukur >140/90 mmHg - laki-laki",
+                "hypertension_visit_male",
+              )}
+              {numberField(
+                "hypertension_visit_female",
+                "Jumlah kunjungan sasaran terukur >140/90 mmHg - perempuan",
+                "hypertension_visit_female",
+              )}
+            </div>
+          </fieldset>
+        </div>
+      );
+    }
 
     if (index === 2) {
       return (
@@ -4699,34 +4968,7 @@ function PosyanduManager({
                         <option>Belum Siap</option>
                       </select>
                     </label>
-                    {index < 2 ? (
-                      <>
-                        <label className="announcement-field posyandu-spm-wide">
-                          <span>{posyanduSpmDataHints[index]}</span>
-                          <textarea
-                            name={`spm_subject_data_${index}`}
-                            rows={2}
-                            maxLength={1000}
-                            defaultValue={indicator?.subject_data ?? ""}
-                            placeholder="Contoh: 25 balita terdaftar, 10 ibu hamil, 8 lansia..."
-                            required
-                          />
-                        </label>
-                        <label className="announcement-field posyandu-spm-wide">
-                          <span>Hasil ukur / hasil pelayanan</span>
-                          <textarea
-                            name={`spm_measurement_result_${index}`}
-                            rows={2}
-                            maxLength={1000}
-                            defaultValue={indicator?.measurement_result ?? ""}
-                            placeholder="Contoh: berat badan, tinggi badan, lingkar kepala, tekanan darah..."
-                            required
-                          />
-                        </label>
-                      </>
-                    ) : (
-                      renderDetailedSpmFields(index, indicator)
-                    )}
+                    {renderDetailedSpmFields(index, indicator)}
                     <label className="announcement-field posyandu-spm-wide">
                       <span>Kegiatan yang telah dilaksanakan</span>
                       <textarea
