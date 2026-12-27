@@ -332,6 +332,148 @@ grant execute on function public.create_apbdesa_record(
   text
 ) to authenticated;
 
+create or replace function public.update_apbdesa_record(
+  p_record_id uuid,
+  p_spc_number text,
+  p_spc_date date,
+  p_subdistrict text,
+  p_village text,
+  p_funding_sources jsonb,
+  p_spc_path text,
+  p_spc_name text,
+  p_note text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+  v_funding record;
+  v_revenue numeric;
+  v_existing_payout numeric;
+begin
+  if v_user_id is null
+    or not exists (
+      select 1
+      from public.user_roles as user_role
+      where user_role.user_id = v_user_id
+        and user_role.role in ('admin', 'superadmin')
+    ) then
+    raise exception using errcode = '42501', message = 'Hak ubah APBDesa tidak tersedia.';
+  end if;
+
+  if not public.is_valid_apbdesa_funding_sources(p_funding_sources) then
+    raise exception using errcode = '22023', message = 'Sumber dana pencairan tidak valid.';
+  end if;
+
+  for v_funding in
+    select
+      item->>'source' as source,
+      (item->>'amount')::numeric as amount
+    from pg_catalog.jsonb_array_elements(p_funding_sources) as item
+  loop
+    select amount
+    into v_revenue
+    from public.apbdesa_revenues
+    where subdistrict = p_subdistrict
+      and village = p_village
+      and funding_source = v_funding.source;
+
+    if v_revenue is null then
+      raise exception using errcode = '22023',
+        message = 'Pendapatan untuk sumber dana pencairan belum diisi.';
+    end if;
+
+    select coalesce(sum((item->>'amount')::numeric), 0)
+    into v_existing_payout
+    from public.apbdesa_records as record
+    cross join lateral pg_catalog.jsonb_array_elements(record.funding_sources) as item
+    where record.id <> p_record_id
+      and record.subdistrict = p_subdistrict
+      and record.village = p_village
+      and item->>'source' = v_funding.source;
+
+    if v_existing_payout + v_funding.amount > v_revenue then
+      raise exception using errcode = '22023',
+        message = 'Pencairan melebihi pendapatan desa.';
+    end if;
+  end loop;
+
+  update public.apbdesa_records
+  set spc_number = p_spc_number,
+      spc_date = p_spc_date,
+      subdistrict = p_subdistrict,
+      village = p_village,
+      funding_sources = p_funding_sources,
+      spc_path = p_spc_path,
+      spc_name = p_spc_name,
+      note = p_note
+  where id = p_record_id;
+
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Data APBDesa tidak ditemukan.';
+  end if;
+end;
+$$;
+
+revoke all on function public.update_apbdesa_record(
+  uuid,
+  text,
+  date,
+  text,
+  text,
+  jsonb,
+  text,
+  text,
+  text
+) from public, anon, authenticated;
+grant execute on function public.update_apbdesa_record(
+  uuid,
+  text,
+  date,
+  text,
+  text,
+  jsonb,
+  text,
+  text,
+  text
+) to authenticated;
+
+create or replace function public.delete_apbdesa_record(p_record_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null
+    or not exists (
+      select 1
+      from public.user_roles as user_role
+      where user_role.user_id = v_user_id
+        and user_role.role in ('admin', 'superadmin')
+    ) then
+    raise exception using errcode = '42501', message = 'Hak hapus APBDesa tidak tersedia.';
+  end if;
+
+  delete from public.apbdesa_records
+  where id = p_record_id;
+
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Data APBDesa tidak ditemukan.';
+  end if;
+end;
+$$;
+
+revoke all on function public.delete_apbdesa_record(uuid)
+  from public, anon, authenticated;
+grant execute on function public.delete_apbdesa_record(uuid)
+  to authenticated;
+
 create or replace function public.save_apbdesa_revenues(
   p_subdistrict text,
   p_village text,
@@ -405,6 +547,53 @@ $$;
 revoke all on function public.save_apbdesa_revenues(text, text, jsonb)
   from public, anon, authenticated;
 grant execute on function public.save_apbdesa_revenues(text, text, jsonb)
+  to authenticated;
+
+create or replace function public.delete_apbdesa_revenues(
+  p_subdistrict text,
+  p_village text
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user_id uuid := auth.uid();
+begin
+  if v_user_id is null
+    or not exists (
+      select 1
+      from public.user_roles as user_role
+      where user_role.user_id = v_user_id
+        and user_role.role in ('admin', 'superadmin')
+    ) then
+    raise exception using errcode = '42501', message = 'Hak hapus pendapatan APBDesa tidak tersedia.';
+  end if;
+
+  if exists (
+    select 1
+    from public.apbdesa_records as record
+    where record.subdistrict = p_subdistrict
+      and record.village = p_village
+  ) then
+    raise exception using errcode = '23503',
+      message = 'Pendapatan desa tidak dapat dihapus karena masih memiliki SPC.';
+  end if;
+
+  delete from public.apbdesa_revenues
+  where subdistrict = p_subdistrict
+    and village = p_village;
+
+  if not found then
+    raise exception using errcode = 'P0002', message = 'Pendapatan desa tidak ditemukan.';
+  end if;
+end;
+$$;
+
+revoke all on function public.delete_apbdesa_revenues(text, text)
+  from public, anon, authenticated;
+grant execute on function public.delete_apbdesa_revenues(text, text)
   to authenticated;
 
 alter table public.user_roles
@@ -1319,7 +1508,6 @@ create policy "Assignment users can delete files"
     on storage.objects for delete to authenticated
     using (
       bucket_id = 'apbdesa-spc-documents'
-      and storage.objects.name like (((select auth.uid())::text) || '/%')
       and (select public.is_announcement_editor())
     );
 

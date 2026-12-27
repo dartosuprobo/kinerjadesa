@@ -446,6 +446,13 @@ h1, h2, h3, p { margin-top: 0; }
 .apbdesa-source-amount { display: flex; justify-content: space-between; gap: 8px; min-width: 120px; margin-bottom: 3px; }
 .apbdesa-source-amount span { color: #6f8176; }
 .apbdesa-source-total { display: block; margin-top: 7px; padding-top: 7px; border-top: 1px solid #edf1ee; }
+.apbdesa-row-actions { display: flex; gap: 5px; }
+.apbdesa-row-actions button,
+.apbdesa-delete-revenue,
+.apbdesa-cancel-edit { border: 1px solid #dce6df; border-radius: 7px; padding: 7px 9px; color: #4a7957; background: #fff; font-size: 8px; }
+.apbdesa-row-actions button.delete,
+.apbdesa-delete-revenue { color: #9a5c51; }
+.apbdesa-cancel-edit { margin-left: 7px; }
 .apbdesa-audit { display: inline-flex; padding: 4px 7px; border-radius: 6px; font-weight: 700; }
 .apbdesa-audit.ok { color: #4a7957; background: #edf5ef; }
 .apbdesa-audit.review { color: #9a5c51; background: #faeeeb; }

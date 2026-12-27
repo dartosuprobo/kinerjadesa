@@ -647,6 +647,39 @@ export async function createApbdesaRecord(
   if (error) throw error;
 }
 
+export async function updateApbdesaRecord(
+  recordId: string,
+  record: NewApbdesaRecord,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { error } = await supabase.rpc("update_apbdesa_record", {
+    p_record_id: recordId,
+    p_spc_number: record.spc_number,
+    p_spc_date: record.spc_date,
+    p_subdistrict: record.subdistrict,
+    p_village: record.village,
+    p_funding_sources: record.funding_sources,
+    p_spc_path: record.spc_path,
+    p_spc_name: record.spc_name,
+    p_note: record.note,
+  });
+  if (error) throw error;
+}
+
+export async function deleteApbdesaRecord(recordId: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { error } = await supabase.rpc("delete_apbdesa_record", {
+    p_record_id: recordId,
+  });
+  if (error) throw error;
+}
+
 export async function saveApbdesaRevenues(
   subdistrict: string,
   village: string,
@@ -664,6 +697,21 @@ export async function saveApbdesaRevenues(
     p_subdistrict: subdistrict,
     p_village: village,
     p_revenues: revenues,
+  });
+  if (error) throw error;
+}
+
+export async function deleteApbdesaRevenues(
+  subdistrict: string,
+  village: string,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { error } = await supabase.rpc("delete_apbdesa_revenues", {
+    p_subdistrict: subdistrict,
+    p_village: village,
   });
   if (error) throw error;
 }
@@ -716,7 +764,7 @@ export async function deleteApbdesaSpc(path: string): Promise<void> {
   }
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;
-  if (!userData.user || !path.startsWith(`${userData.user.id}/`)) {
+  if (!userData.user) {
     throw new Error("Lokasi SPC tidak valid.");
   }
   const { error } = await supabase.storage

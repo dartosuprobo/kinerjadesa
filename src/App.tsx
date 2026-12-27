@@ -54,6 +54,8 @@ import {
   deletePosyanduRecord,
   deleteAssignmentAttachment,
   deleteApbdesaSpc,
+  deleteApbdesaRecord,
+  deleteApbdesaRevenues,
   deleteAnnouncementFile,
   deleteAnnouncementImage,
   deleteUmkmProduct,
@@ -91,6 +93,7 @@ import {
   uploadAssignmentAttachment,
   uploadApbdesaSpc,
   updateAnnouncement,
+  updateApbdesaRecord,
   updatePoskamlingShift,
   updatePosyanduRecord,
   startAssignment,
@@ -5728,10 +5731,12 @@ function getExistingApbdesaPayout(
   subdistrict: string,
   village: string,
   source: ApbdesaFundingSource,
+  excludeRecordId?: string,
 ) {
   return records
     .filter(
       (record) =>
+        record.id !== excludeRecordId &&
         record.subdistrict === subdistrict &&
         record.village === village,
     )
@@ -5793,6 +5798,7 @@ function ApbdesaManager({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savingRevenue, setSavingRevenue] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<ApbdesaRecord | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -5901,6 +5907,32 @@ function ApbdesaManager({
     }
   }
 
+  async function handleRevenueDelete() {
+    if (
+      !revenueSubdistrict ||
+      !revenueVillage ||
+      !window.confirm(
+        `Hapus pendapatan desa ${revenueVillage} untuk semua sumber dana?`,
+      )
+    ) {
+      return;
+    }
+
+    setSavingRevenue(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      await deleteApbdesaRevenues(revenueSubdistrict, revenueVillage);
+      setRefreshKey((current) => current + 1);
+      setRevenueAmounts({ ...emptyApbdesaFundingAmounts });
+      setSuccessMessage("Pendapatan desa berhasil dihapus.");
+    } catch (error: unknown) {
+      setErrorMessage(`Pendapatan desa gagal dihapus: ${getErrorMessage(error)}`);
+    } finally {
+      setSavingRevenue(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -5928,7 +5960,7 @@ function ApbdesaManager({
       !spcDate ||
       hasInvalidAmount ||
       funding_sources.length === 0 ||
-      !spcFile
+      (!editingRecord && !spcFile)
     ) {
       setErrorMessage("Lengkapi nomor SPC, tanggal, Kecamatan, Desa, minimal satu sumber dana, dan upload SPC.");
       return;
@@ -5943,6 +5975,7 @@ function ApbdesaManager({
         selectedSubdistrict,
         selectedVillage,
         item.source,
+        editingRecord?.id,
       );
       const revenueAmount = spcRevenueAmounts[item.source];
       return existingPayout + item.amount > revenueAmount;
@@ -5955,6 +5988,7 @@ function ApbdesaManager({
     }
     const duplicate = records.some(
       (record) =>
+        record.id !== editingRecord?.id &&
         record.spc_number.trim().toLocaleLowerCase("id-ID") ===
           spcNumber.toLocaleLowerCase("id-ID") &&
         record.subdistrict === selectedSubdistrict &&
@@ -5971,23 +6005,33 @@ function ApbdesaManager({
     let uploadedSpc: { path: string; name: string } | null = null;
     let saved = false;
     try {
-      uploadedSpc = await uploadApbdesaSpc(spcFile);
+      if (spcFile) {
+        uploadedSpc = await uploadApbdesaSpc(spcFile);
+      }
       const record: NewApbdesaRecord = {
         spc_number: spcNumber,
         spc_date: spcDate,
         subdistrict: selectedSubdistrict,
         village: selectedVillage,
         funding_sources,
-        spc_path: uploadedSpc.path,
-        spc_name: uploadedSpc.name,
+        spc_path: uploadedSpc?.path ?? editingRecord?.spc_path ?? "",
+        spc_name: uploadedSpc?.name ?? editingRecord?.spc_name ?? "",
         note,
       };
-      await createApbdesaRecord(record);
+      if (editingRecord) {
+        await updateApbdesaRecord(editingRecord.id, record);
+      } else {
+        await createApbdesaRecord(record);
+      }
       saved = true;
       form.reset();
+      setEditingRecord(null);
       setSelectedSubdistrict("Senori");
       setSelectedVillage("");
       setFundingAmounts({ ...emptyApbdesaFundingAmounts });
+      if (editingRecord && uploadedSpc) {
+        await deleteApbdesaSpc(editingRecord.spc_path);
+      }
       setRefreshKey((current) => current + 1);
       setSuccessMessage("Data APBDesa dan SPC berhasil disimpan.");
     } catch (error: unknown) {
@@ -6003,6 +6047,56 @@ function ApbdesaManager({
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleDeleteRecord(record: ApbdesaRecord) {
+    if (
+      !window.confirm(
+        `Hapus SPC ${record.spc_number} dan dokumen terkait?`,
+      )
+    ) {
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      await deleteApbdesaRecord(record.id);
+      await deleteApbdesaSpc(record.spc_path);
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage("Data APBDesa dan SPC berhasil dihapus.");
+    } catch (error: unknown) {
+      setErrorMessage(`Data APBDesa gagal dihapus: ${getErrorMessage(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function startEditingRecord(record: ApbdesaRecord) {
+    setEditingRecord(record);
+    setSelectedSubdistrict(record.subdistrict);
+    setSelectedVillage(record.village);
+    setFundingAmounts(
+      apbdesaFundingSources.reduce(
+        (amounts, source) => ({
+          ...amounts,
+          [source]:
+            record.funding_sources.find((item) => item.source === source)?.amount ?? 0,
+        }),
+        { ...emptyApbdesaFundingAmounts },
+      ),
+    );
+    setErrorMessage("");
+    setSuccessMessage("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function cancelEditingRecord() {
+    setEditingRecord(null);
+    setSelectedSubdistrict("Senori");
+    setSelectedVillage("");
+    setFundingAmounts({ ...emptyApbdesaFundingAmounts });
   }
 
   const filteredRecords = records.filter((record) => (
@@ -6122,22 +6216,30 @@ function ApbdesaManager({
                 {savingRevenue ? "Menyimpan..." : "Simpan pendapatan desa"}
                 {!savingRevenue && <ArrowRight size={16} />}
               </button>
+              <button
+                className="apbdesa-delete-revenue"
+                type="button"
+                disabled={savingRevenue || !revenueVillage}
+                onClick={handleRevenueDelete}
+              >
+                Hapus pendapatan desa
+              </button>
             </form>
           </section>
           <section className="announcement-editor apbdesa-editor">
           <div className="announcement-editor-heading">
             <span className="module-info-icon"><FileText size={17} /></span>
-            <div><h2>Input SPC APBDesa</h2><p>Masukkan data pencairan dan unggah Surat Pengantar Camat.</p></div>
+            <div><h2>{editingRecord ? "Ubah SPC APBDesa" : "Input SPC APBDesa"}</h2><p>{editingRecord ? "Perbarui data SPC dan pencairan." : "Masukkan data pencairan dan unggah Surat Pengantar Camat."}</p></div>
           </div>
-          <form className="announcement-form" onSubmit={handleSubmit}>
+          <form className="announcement-form" key={editingRecord?.id ?? "create"} onSubmit={handleSubmit}>
             <div className="apbdesa-form-grid">
               <label className="announcement-field">
                 <span>No. SPC</span>
-                <input name="spc_number" type="text" maxLength={100} placeholder="Contoh: 300/001/SPC/2026" required />
+                <input name="spc_number" type="text" maxLength={100} defaultValue={editingRecord?.spc_number ?? ""} placeholder="Contoh: 300/001/SPC/2026" required />
               </label>
               <label className="announcement-field">
                 <span>Tanggal SPC</span>
-                <input name="spc_date" type="date" defaultValue={getJakartaDateString()} required />
+                <input name="spc_date" type="date" defaultValue={editingRecord?.spc_date ?? getJakartaDateString()} required />
               </label>
               <label className="announcement-field">
                 <span>Kecamatan</span>
@@ -6177,6 +6279,7 @@ function ApbdesaManager({
                   selectedSubdistrict,
                   selectedVillage,
                   source,
+                  editingRecord?.id,
                 );
                 const availableIncome = Math.max(
                   0,
@@ -6217,19 +6320,24 @@ function ApbdesaManager({
             </div>
             <label className="announcement-field">
               <span>Upload SPC</span>
-              <input name="spc_file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required />
-              <small className="announcement-hint">PDF atau foto · maksimal 10 MB</small>
+              <input name="spc_file" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required={!editingRecord} />
+              <small className="announcement-hint">{editingRecord ? "Kosongkan jika dokumen tidak diganti · " : ""}PDF atau foto · maksimal 10 MB</small>
             </label>
             <label className="announcement-field">
               <span>Keterangan</span>
-              <textarea name="note" rows={3} maxLength={1500} placeholder="Catatan pencairan, tujuan penggunaan, atau informasi audit..." />
+              <textarea name="note" rows={3} maxLength={1500} defaultValue={editingRecord?.note ?? ""} placeholder="Catatan pencairan, tujuan penggunaan, atau informasi audit..." />
             </label>
             {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
             {successMessage && <div className="announcement-success" role="status">{successMessage}</div>}
             <button className="announcement-submit" type="submit" disabled={saving || !supabase}>
-              {saving ? "Menyimpan..." : "Simpan data APBDesa"}
+              {saving ? "Menyimpan..." : editingRecord ? "Simpan perubahan" : "Simpan data APBDesa"}
               {!saving && <ArrowRight size={16} />}
             </button>
+            {editingRecord && (
+              <button className="apbdesa-cancel-edit" type="button" onClick={cancelEditingRecord}>
+                Batal ubah
+              </button>
+            )}
           </form>
           </section>
         </>
@@ -6319,6 +6427,7 @@ function ApbdesaManager({
                   <th>Jumlah</th>
                   <th>Audit</th>
                   <th>SPC</th>
+                  {canManage && <th>Aksi</th>}
                 </tr>
               </thead>
               <tbody>
@@ -6358,6 +6467,23 @@ function ApbdesaManager({
                           </a>
                         )}
                       </td>
+                      {canManage && (
+                        <td>
+                          <div className="apbdesa-row-actions">
+                            <button type="button" onClick={() => startEditingRecord(record)}>
+                              Ubah
+                            </button>
+                            <button
+                              type="button"
+                              className="delete"
+                              disabled={saving}
+                              onClick={() => handleDeleteRecord(record)}
+                            >
+                              Hapus
+                            </button>
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
