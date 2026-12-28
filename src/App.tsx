@@ -4581,10 +4581,22 @@ function RtRwManager({
       )}
 
       <section className="rt-rw-summary-grid">
-        <article><span>Total Data RT</span><strong>{records.length}</strong><small>Warga terdaftar</small></article>
-        <article><span>Siaga Aktif</span><strong>{siagaRecords.length}</strong><small>Status siaga Ya</small></article>
-        <article><span>Perhatian Kesehatan</span><strong>{healthAttention.length}</strong><small>Sakit / Ibu Hamil</small></article>
-        <article><span>Iuran Belum Lunas</span><strong>{unpaidRecords.length}</strong><small>Perlu tindak lanjut</small></article>
+        <article className="rt-rw-stat-card">
+          <span className="rt-rw-stat-icon"><Users size={19} /></span>
+          <div><span>Total Data RT</span><strong>{records.length}</strong><small>Warga terdaftar</small></div>
+        </article>
+        <article className="rt-rw-stat-card rt-rw-stat-siaga">
+          <span className="rt-rw-stat-icon"><ShieldCheck size={19} /></span>
+          <div><span>Siaga Aktif</span><strong>{siagaRecords.length}</strong><small>Status siaga Ya</small></div>
+        </article>
+        <article className="rt-rw-stat-card rt-rw-stat-health">
+          <span className="rt-rw-stat-icon"><Activity size={19} /></span>
+          <div><span>Perhatian Kesehatan</span><strong>{healthAttention.length}</strong><small>Sakit / Ibu Hamil</small></div>
+        </article>
+        <article className="rt-rw-stat-card rt-rw-stat-dues">
+          <span className="rt-rw-stat-icon"><FileChartColumnIncreasing size={19} /></span>
+          <div><span>Iuran Belum Lunas</span><strong>{unpaidRecords.length}</strong><small>Perlu tindak lanjut</small></div>
+        </article>
       </section>
 
       <section className="rt-rw-emergency">

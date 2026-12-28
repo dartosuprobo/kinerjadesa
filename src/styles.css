@@ -869,31 +869,65 @@ h1, h2, h3, p { margin-top: 0; }
   }
 
   .rt-rw-summary-grid article {
-    display: grid;
-    gap: 5px;
-    padding: 18px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 106px;
+    padding: 16px;
     border: 1px solid #e3eae5;
     border-radius: 14px;
     background: #fff;
     box-shadow: 0 8px 24px rgba(35, 72, 53, .06);
   }
 
-  .rt-rw-summary-grid span {
+  .rt-rw-stat-icon {
+    width: 42px;
+    height: 42px;
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    border-radius: 12px;
+    color: #3f8060;
+    background: #edf6f0;
+  }
+
+  .rt-rw-stat-siaga .rt-rw-stat-icon {
+    color: #397b54;
+    background: #e7f5eb;
+  }
+
+  .rt-rw-stat-health .rt-rw-stat-icon {
+    color: #9b6635;
+    background: #fbf1e6;
+  }
+
+  .rt-rw-stat-dues .rt-rw-stat-icon {
+    color: #6d7292;
+    background: #eff0f7;
+  }
+
+  .rt-rw-summary-grid article > div {
+    min-width: 0;
+    display: grid;
+    gap: 4px;
+  }
+
+  .rt-rw-summary-grid article > div > span {
     font-family: "DM Sans", sans-serif;
     color: #708078;
     font-size: 10px;
     line-height: 1.4;
   }
 
-  .rt-rw-summary-grid strong {
+  .rt-rw-summary-grid article > div > strong {
     font-family: "DM Sans", sans-serif;
     color: #315e49;
-    font-size: 22px;
+    font-size: 24px;
     font-weight: 700;
     line-height: 1.2;
   }
 
-  .rt-rw-summary-grid small {
+  .rt-rw-summary-grid article > div > small {
     font-family: "DM Sans", sans-serif;
     color: #8a9891;
     font-size: 9px;
