@@ -179,14 +179,22 @@ Deno.serve(async (request: Request) => {
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
-    const { data: callerRole, error: roleLookupError } = await adminClient
+    const { data: callerRole, error: roleLookupError } = await callerClient
       .from("user_roles")
       .select("role")
       .eq("user_id", callerData.user.id)
       .maybeSingle();
     if (roleLookupError) {
       console.error("Unable to check caller role:", roleLookupError);
-      return jsonResponse({ error: "Peran akun tidak dapat diverifikasi." }, 500, headers);
+      return jsonResponse(
+        {
+          error: `Peran akun tidak dapat diverifikasi: ${
+            roleLookupError.message || "kesalahan Supabase"
+          }`,
+        },
+        500,
+        headers,
+      );
     }
     if (callerRole?.role !== "superadmin") {
       return jsonResponse({ error: "Hanya superadmin yang dapat menambahkan pengguna." }, 403, headers);
