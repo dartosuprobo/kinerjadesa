@@ -4588,8 +4588,8 @@ function RtRwManager({
       </section>
 
       <section className="rt-rw-emergency">
-        <div><span className="section-eyebrow">TOMBOL DARURAT</span><h2>Hubungi layanan darurat</h2><p>Gunakan hanya untuk kondisi darurat yang membutuhkan bantuan segera.</p></div>
-        <a href="tel:112" className="rt-rw-emergency-button">Telepon 112</a>
+        <div><span className="section-eyebrow">TOMBOL DARURAT</span><h2>Hubungi ketua RT setempat</h2><p>Untuk kondisi darurat, segera hubungi ketua RT setempat.</p></div>
+        <a href="#rt-rw-records" className="rt-rw-emergency-button">Lihat Data RT</a>
       </section>
 
       <section className="section-block rt-rw-monitoring">
@@ -4649,7 +4649,7 @@ function RtRwManager({
         <RtRwLocationMap records={records} position={null} readOnly />
       </section>
 
-      <section className="section-block rt-rw-records">
+      <section className="section-block rt-rw-records" id="rt-rw-records">
         <SectionHeading eyebrow="DATA RT/RW" title="Daftar data warga" />
         {loading ? <div className="loading-line">Memuat data...</div> : records.length === 0 ? <EmptyState label="Belum ada data RT/RW." /> : (
           <div className="rt-rw-record-list">
