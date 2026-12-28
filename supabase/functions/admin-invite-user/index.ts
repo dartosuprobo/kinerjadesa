@@ -96,7 +96,23 @@ Deno.serve(async (request: Request) => {
     role !== "superadmin" &&
     role !== "kepala_desa" &&
     role !== "sekretaris_desa" &&
+    role !== "kaur_keuangan" &&
+    role !== "kaur_perencanaan" &&
+    role !== "kaur_tata_usaha_dan_umum" &&
+    role !== "kasi_kesejahteraan" &&
+    role !== "kasi_pelayanan" &&
+    role !== "kepala_dusun" &&
     role !== "bpd" &&
+    role !== "pkk" &&
+    role !== "rt" &&
+    role !== "kasi_pemerintahan_kecamatan" &&
+    role !== "kasi_pmd_kecamatan" &&
+    role !== "kasi_kesra_kecamatan" &&
+    role !== "kasi_pelayanan_umum_kecamatan" &&
+    role !== "sekcam" &&
+    role !== "camat" &&
+    role !== "pendamping_apbdes" &&
+    role !== "kasi_trantib_kecamatan" &&
     role !== "aparatur"
   ) {
     return jsonResponse({ error: "Peran akun tidak valid." }, 400, headers);

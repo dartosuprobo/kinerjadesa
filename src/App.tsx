@@ -29,6 +29,7 @@ import {
   Megaphone,
   Moon,
   Search,
+  Settings,
   Shield,
   ShieldCheck,
   ShoppingBag,
@@ -73,6 +74,7 @@ import {
   fetchAnnouncements,
   fetchDashboardData,
   fetchPoskamlingShifts,
+  fetchRolePermissions,
   fetchRtRwRecords,
   fetchPosyanduRecords,
   fetchAssignments,
@@ -98,6 +100,7 @@ import {
   updateAnnouncement,
   updateApbdesaRecord,
   updatePoskamlingShift,
+  setRolePermission,
   updateRtRwRecord,
   updatePosyanduRecord,
   startAssignment,
@@ -122,6 +125,7 @@ import {
   type UserRole,
   type UmkmProduct,
   type PoskamlingShift,
+  type RolePermission,
   type RtRwRecord,
   type NewRtRwRecord,
   type PosyanduRecord,
@@ -155,7 +159,16 @@ const navigation = [
   { label: "Posyandu", icon: Activity },
   { label: "Poskamling", icon: Shield },
   { label: "UMKM", icon: ShoppingBag },
+  { label: "Pengaturan", icon: Settings },
 ];
+
+const permissionModules = navigation
+  .filter(({ label }) =>
+    label !== "Beranda" &&
+    label !== "Pengguna" &&
+    label !== "Pengaturan",
+  )
+  .map(({ label }) => label);
 
 const posyanduSpmLabels = [
   "Pendidikan",
@@ -399,10 +412,57 @@ function isUserRole(value: string): value is UserRole {
     value === "superadmin" ||
     value === "kepala_desa" ||
     value === "sekretaris_desa" ||
+    value === "kaur_keuangan" ||
+    value === "kaur_perencanaan" ||
+    value === "kaur_tata_usaha_dan_umum" ||
+    value === "kasi_kesejahteraan" ||
+    value === "kasi_pelayanan" ||
+    value === "kepala_dusun" ||
     value === "bpd" ||
+    value === "pkk" ||
+    value === "rt" ||
+    value === "kasi_pemerintahan_kecamatan" ||
+    value === "kasi_pmd_kecamatan" ||
+    value === "kasi_kesra_kecamatan" ||
+    value === "kasi_pelayanan_umum_kecamatan" ||
+    value === "sekcam" ||
+    value === "camat" ||
+    value === "pendamping_apbdes" ||
+    value === "kasi_trantib_kecamatan" ||
     value === "aparatur"
   );
 }
+
+const roleLabels: Record<UserRole, string> = {
+  user: "Pengguna",
+  admin: "Admin",
+  superadmin: "Superadmin",
+  kepala_desa: "Kepala Desa",
+  sekretaris_desa: "Sekretaris Desa",
+  kaur_keuangan: "Kaur Keuangan",
+  kaur_perencanaan: "Kaur Perencanaan",
+  kaur_tata_usaha_dan_umum: "Kaur Tata Usaha dan Umum",
+  kasi_kesejahteraan: "Kasi Kesejahteraan",
+  kasi_pelayanan: "Kasi Pelayanan",
+  kepala_dusun: "Kepala Dusun",
+  bpd: "Anggota BPD",
+  pkk: "PKK",
+  rt: "RT",
+  kasi_pemerintahan_kecamatan: "Kasi Pemerintahan Kecamatan",
+  kasi_pmd_kecamatan: "Kasi PMD Kecamatan",
+  kasi_kesra_kecamatan: "Kasi Kesra Kecamatan",
+  kasi_pelayanan_umum_kecamatan: "Kasi Pelayanan Umum Kecamatan",
+  sekcam: "Sekcam",
+  camat: "Camat",
+  pendamping_apbdes: "Pendamping APBDes",
+  kasi_trantib_kecamatan: "Kasi Trantib Kecamatan",
+  aparatur: "Aparatur",
+};
+
+const roleOptions = Object.entries(roleLabels).map(([value, label]) => ({
+  value: value as UserRole,
+  label,
+}));
 
 function App() {
   const [activeModule, setActiveModule] = useState("Beranda");
@@ -413,6 +473,7 @@ function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authRole, setAuthRole] = useState<UserRole>("user");
+  const [rolePermissions, setRolePermissions] = useState<Record<string, boolean>>({});
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginMessage, setLoginMessage] = useState("");
@@ -462,6 +523,7 @@ function App() {
     let active = true;
     if (!authUser) {
       setAuthRole("user");
+      setRolePermissions({});
       setAccessError("");
       return () => {
         active = false;
@@ -469,15 +531,34 @@ function App() {
     }
 
     fetchUserRole(authUser.id)
-      .then((role) => {
+      .then(async (role) => {
         if (active) {
           setAuthRole(role);
           setAccessError("");
+        }
+        try {
+          const permissions = await fetchRolePermissions(role);
+          if (active) {
+            setRolePermissions(
+              Object.fromEntries(
+                permissions.map((permission) => [
+                  permission.module,
+                  permission.enabled,
+                ]),
+              ),
+            );
+          }
+        } catch (error: unknown) {
+          if (active) {
+            setRolePermissions({});
+            setAccessError(`Hak akses gagal dimuat: ${getErrorMessage(error)}`);
+          }
         }
       })
       .catch((error: unknown) => {
         if (active) {
           setAuthRole("user");
+          setRolePermissions({});
           setAccessError(`Peran akun gagal dimuat: ${getErrorMessage(error)}`);
         }
       });
@@ -488,9 +569,24 @@ function App() {
   }, [authUser?.id]);
 
   function chooseModule(label: string) {
+    if (
+      label !== "Beranda" &&
+      label !== "Pengguna" &&
+      label !== "Pengaturan" &&
+      rolePermissions[label] === false
+    ) {
+      return;
+    }
     setActiveModule(label);
     setMobileMenuOpen(false);
   }
+
+  const visibleNavigation = navigation.filter(({ label }) => {
+    if (label === "Pengguna" || label === "Pengaturan") {
+      return authRole === "superadmin";
+    }
+    return label === "Beranda" || rolePermissions[label] !== false;
+  });
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -551,8 +647,7 @@ function App() {
 
         <div className="nav-heading">MENU UTAMA</div>
         <nav className="side-nav" aria-label="Menu utama">
-          {navigation
-            .filter(({ label }) => label !== "Pengguna" || authRole === "superadmin")
+          {visibleNavigation
             .map(({ label, icon: Icon }) => (
             <button
               className={`nav-item ${activeModule === label ? "active" : ""}`}
@@ -631,6 +726,7 @@ function App() {
             <Dashboard
               data={data}
               loading={loading}
+              visibleModules={visibleNavigation.map(({ label }) => label)}
               onChooseModule={chooseModule}
             />
           ) : activeModule === "Pengumuman" ? (
@@ -645,6 +741,19 @@ function App() {
             />
           ) : activeModule === "Pengguna" && authRole === "superadmin" ? (
             <UserManagement onBack={() => chooseModule("Beranda")} />
+          ) : activeModule === "Pengaturan" && authRole === "superadmin" ? (
+            <RoleAccessSettings
+              currentRole={authRole}
+              onPermissionChanged={(role, module, enabled) => {
+                if (role === authRole) {
+                  setRolePermissions((current) => ({
+                    ...current,
+                    [module]: enabled,
+                  }));
+                }
+              }}
+              onBack={() => chooseModule("Beranda")}
+            />
           ) : activeModule === "UMKM" ? (
             <UmkmManager
               canManage={authRole === "admin" || authRole === "superadmin"}
@@ -739,7 +848,11 @@ function App() {
           { label: "Penugasan", icon: BriefcaseBusiness },
           { label: "Pengumuman", icon: BookOpen },
           { label: "Profil", icon: Users },
-        ].map(({ label, icon: Icon }) => {
+        ].filter(({ label }) =>
+          label === "Beranda" ||
+          label === "Profil" ||
+          rolePermissions[label] !== false,
+        ).map(({ label, icon: Icon }) => {
           const selected =
             (label === "Beranda" && activeModule === "Beranda") ||
             (label === "Absensi" &&
@@ -1270,10 +1383,12 @@ function AttendanceManager({
 function Dashboard({
   data,
   loading,
+  visibleModules,
   onChooseModule,
 }: {
   data: DashboardData;
   loading: boolean;
+  visibleModules: string[];
   onChooseModule: (module: string) => void;
 }) {
   const pinnedNotice = data.announcements.find((item) => item.is_pinned) ?? data.announcements[0];
@@ -1312,7 +1427,9 @@ function Dashboard({
       <section className="section-block main-menu-section">
         <SectionHeading eyebrow="KINERJA DESA KABUPATEN TUBAN" title="Menu utama" />
         <div className="quick-menu-grid">
-          {navigation.slice(1).filter(({ label }) => label !== "Pengguna").map(({ label, icon: Icon }, index) => (
+          {navigation.slice(1).filter(({ label }) =>
+            label !== "Pengguna" && visibleModules.includes(label),
+          ).map(({ label, icon: Icon }, index) => (
             <button className="quick-menu-item" key={label} onClick={() => onChooseModule(label)}>
               <span className={`quick-icon quick-icon-${index % 8}`}><Icon size={22} strokeWidth={1.9} /></span>
               <span>{label}</span>
@@ -1980,6 +2097,162 @@ function AnnouncementManager({
   );
 }
 
+function RoleAccessSettings({
+  currentRole,
+  onPermissionChanged,
+  onBack,
+}: {
+  currentRole: UserRole;
+  onPermissionChanged: (
+    role: UserRole,
+    module: string,
+    enabled: boolean,
+  ) => void;
+  onBack: () => void;
+}) {
+  const [permissions, setPermissions] = useState<RolePermission[]>([]);
+  const [selectedRole, setSelectedRole] = useState<UserRole>("user");
+  const [loading, setLoading] = useState(true);
+  const [savingModule, setSavingModule] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setErrorMessage("");
+    fetchRolePermissions()
+      .then((items) => {
+        if (active) setPermissions(items);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setErrorMessage(`Hak akses gagal dimuat: ${getErrorMessage(error)}`);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function isModuleEnabled(module: string) {
+    return (
+      permissions.find(
+        (permission) =>
+          permission.role === selectedRole && permission.module === module,
+      )?.enabled ?? true
+    );
+  }
+
+  async function handleToggle(module: string) {
+    const enabled = !isModuleEnabled(module);
+    setSavingModule(module);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      await setRolePermission(selectedRole, module, enabled);
+      if (selectedRole === currentRole) {
+        onPermissionChanged(selectedRole, module, enabled);
+      }
+      setPermissions((current) => {
+        const existing = current.find(
+          (permission) =>
+            permission.role === selectedRole && permission.module === module,
+        );
+        if (existing) {
+          return current.map((permission) =>
+            permission.role === selectedRole && permission.module === module
+              ? { ...permission, enabled }
+              : permission,
+          );
+        }
+        return [...current, { role: selectedRole, module, enabled }];
+      });
+      setSuccessMessage(
+        `Hak akses ${module} untuk ${roleLabels[selectedRole]} berhasil diperbarui.`,
+      );
+    } catch (error: unknown) {
+      setErrorMessage(`Hak akses gagal disimpan: ${getErrorMessage(error)}`);
+    } finally {
+      setSavingModule("");
+    }
+  }
+
+  return (
+    <div className="announcement-manager role-access-page">
+      <div className="module-breadcrumb">
+        <button type="button" onClick={onBack}>Beranda</button>
+        <ChevronRight size={14} />
+        <strong>Pengaturan</strong>
+      </div>
+      <section className="module-welcome role-access-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">PENGATURAN HAK AKSES</span>
+          <h1>Hak Akses Peran</h1>
+          <p>Aktifkan atau nonaktifkan akses sidebar untuk setiap peran pengguna.</p>
+        </div>
+        <div className="module-art"><span><Settings size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      <section className="announcement-editor role-access-editor">
+        <div className="announcement-editor-heading">
+          <span className="module-info-icon"><ShieldCheck size={17} /></span>
+          <div>
+            <h2>Pengaturan akses sidebar</h2>
+            <p>Pilih peran, lalu gunakan tombol Aktif atau Tidak Aktif pada setiap menu.</p>
+          </div>
+        </div>
+        <label className="announcement-field role-access-role">
+          <span>Peran pengguna</span>
+          <select
+            value={selectedRole}
+            onChange={(event) => {
+              if (isUserRole(event.target.value)) setSelectedRole(event.target.value);
+            }}
+          >
+            {roleOptions.map(({ value, label }) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+
+        {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+        {successMessage && <div className="role-access-success" role="status">{successMessage}</div>}
+        {loading ? (
+          <div className="loading-line">Memuat hak akses...</div>
+        ) : (
+          <div className="role-access-grid">
+            {permissionModules.map((module) => {
+              const enabled = isModuleEnabled(module);
+              return (
+                <article className="role-access-card" key={module}>
+                  <div>
+                    <strong>{module}</strong>
+                    <span>{enabled ? "Akses aktif" : "Akses tidak aktif"}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`role-access-toggle ${enabled ? "active" : ""}`}
+                    aria-pressed={enabled}
+                    disabled={savingModule === module}
+                    onClick={() => handleToggle(module)}
+                  >
+                    <span />
+                    {savingModule === module ? "Menimpan..." : enabled ? "Aktif" : "Tidak Aktif"}
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
+
 function UserManagement({ onBack }: { onBack: () => void }) {
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -2134,13 +2407,9 @@ function UserManagement({ onBack }: { onBack: () => void }) {
                 if (isUserRole(event.target.value)) setInviteRole(event.target.value);
               }}
             >
-              <option value="user">Pengguna</option>
-              <option value="admin">Admin</option>
-              <option value="superadmin">Superadmin</option>
-              <option value="kepala_desa">Kepala Desa</option>
-              <option value="sekretaris_desa">Sekretaris Desa</option>
-              <option value="bpd">Anggota BPD</option>
-              <option value="aparatur">Aparatur</option>
+              {roleOptions.map(({ value, label }) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
             </select>
           </label>
           {inviteRole === "bpd" && (
@@ -5762,15 +6031,7 @@ const assignmentStatusLabels: Record<AssignmentStatus, string> = {
   completed: "Selesai",
 };
 
-const assignmentRoleLabels: Record<UserRole, string> = {
-  user: "Pengguna",
-  admin: "Admin",
-  superadmin: "Superadmin",
-  kepala_desa: "Kepala Desa",
-  sekretaris_desa: "Sekretaris Desa",
-  bpd: "Anggota BPD",
-  aparatur: "Aparatur",
-};
+const assignmentRoleLabels = roleLabels;
 
 function AssignmentManager({
   authRole,

@@ -9,7 +9,23 @@ create table if not exists public.user_roles (
       'superadmin',
       'kepala_desa',
       'sekretaris_desa',
+      'kaur_keuangan',
+      'kaur_perencanaan',
+      'kaur_tata_usaha_dan_umum',
+      'kasi_kesejahteraan',
+      'kasi_pelayanan',
+      'kepala_dusun',
       'bpd',
+      'pkk',
+      'rt',
+      'kasi_pemerintahan_kecamatan',
+      'kasi_pmd_kecamatan',
+      'kasi_kesra_kecamatan',
+      'kasi_pelayanan_umum_kecamatan',
+      'sekcam',
+      'camat',
+      'pendamping_apbdes',
+      'kasi_trantib_kecamatan',
       'aparatur'
     )),
   created_at timestamptz not null default now()
@@ -37,6 +53,98 @@ create table if not exists public.posyandu_records (
   created_at timestamptz not null default now(),
   unique (subdistrict, village, pos_name, reporting_month)
 );
+
+create table if not exists public.role_permissions (
+  role text not null
+    check (role in (
+      'user',
+      'admin',
+      'superadmin',
+      'kepala_desa',
+      'sekretaris_desa',
+      'kaur_keuangan',
+      'kaur_perencanaan',
+      'kaur_tata_usaha_dan_umum',
+      'kasi_kesejahteraan',
+      'kasi_pelayanan',
+      'kepala_dusun',
+      'bpd',
+      'pkk',
+      'rt',
+      'kasi_pemerintahan_kecamatan',
+      'kasi_pmd_kecamatan',
+      'kasi_kesra_kecamatan',
+      'kasi_pelayanan_umum_kecamatan',
+      'sekcam',
+      'camat',
+      'pendamping_apbdes',
+      'kasi_trantib_kecamatan',
+      'aparatur'
+    )),
+  module text not null
+    check (module in (
+      'Absensi',
+      'Penugasan',
+      'Pengumuman',
+      'Berita',
+      'Aparatur',
+      'BPD',
+      'PKK',
+      'APBDesa',
+      'RT / RW',
+      'Posyandu',
+      'Poskamling',
+      'UMKM'
+    )),
+  enabled boolean not null default true,
+  updated_at timestamptz not null default now(),
+  primary key (role, module)
+);
+
+insert into public.role_permissions (role, module, enabled)
+select role_value, module_value, true
+from (
+  values
+    ('user'),
+    ('admin'),
+    ('superadmin'),
+    ('kepala_desa'),
+    ('sekretaris_desa'),
+    ('kaur_keuangan'),
+    ('kaur_perencanaan'),
+    ('kaur_tata_usaha_dan_umum'),
+    ('kasi_kesejahteraan'),
+    ('kasi_pelayanan'),
+    ('kepala_dusun'),
+    ('bpd'),
+    ('pkk'),
+    ('rt'),
+    ('kasi_pemerintahan_kecamatan'),
+    ('kasi_pmd_kecamatan'),
+    ('kasi_kesra_kecamatan'),
+    ('kasi_pelayanan_umum_kecamatan'),
+    ('sekcam'),
+    ('camat'),
+    ('pendamping_apbdes'),
+    ('kasi_trantib_kecamatan'),
+    ('aparatur')
+) as roles(role_value)
+cross join (
+  values
+    ('Absensi'),
+    ('Penugasan'),
+    ('Pengumuman'),
+    ('Berita'),
+    ('Aparatur'),
+    ('BPD'),
+    ('PKK'),
+    ('APBDesa'),
+    ('RT / RW'),
+    ('Posyandu'),
+    ('Poskamling'),
+    ('UMKM')
+) as modules(module_value)
+on conflict (role, module) do nothing;
 
 create table if not exists public.assignments (
   id uuid primary key default gen_random_uuid(),
@@ -614,7 +722,23 @@ alter table public.user_roles
     'superadmin',
     'kepala_desa',
     'sekretaris_desa',
+    'kaur_keuangan',
+    'kaur_perencanaan',
+    'kaur_tata_usaha_dan_umum',
+    'kasi_kesejahteraan',
+    'kasi_pelayanan',
+    'kepala_dusun',
     'bpd',
+    'pkk',
+    'rt',
+    'kasi_pemerintahan_kecamatan',
+    'kasi_pmd_kecamatan',
+    'kasi_kesra_kecamatan',
+    'kasi_pelayanan_umum_kecamatan',
+    'sekcam',
+    'camat',
+    'pendamping_apbdes',
+    'kasi_trantib_kecamatan',
     'aparatur'
   ));
 alter table public.user_roles
@@ -972,6 +1096,7 @@ alter table public.assignments enable row level security;
 alter table public.apbdesa_records enable row level security;
 alter table public.apbdesa_revenues enable row level security;
 alter table public.user_roles enable row level security;
+alter table public.role_permissions enable row level security;
 alter table public.attendance_records enable row level security;
 alter table public.bpd_activities enable row level security;
 alter table public.aparatur_activities enable row level security;
@@ -999,6 +1124,24 @@ $$;
 revoke all on function public.is_assignment_creator() from public, anon, authenticated;
 grant execute on function public.is_assignment_creator() to authenticated;
 
+create or replace function public.is_superadmin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.user_roles as user_role
+    where user_role.user_id = (select auth.uid())
+      and user_role.role = 'superadmin'
+  );
+$$;
+
+revoke all on function public.is_superadmin() from public, anon, authenticated;
+grant execute on function public.is_superadmin() to authenticated;
+
 drop policy if exists "Public can read Tuban subdistricts" on public.subdistricts;
 drop policy if exists "Public can read Tuban villages" on public.villages;
 drop policy if exists "Public can read announcements" on public.announcements;
@@ -1006,6 +1149,10 @@ drop policy if exists "Public can read village news" on public.village_news;
 drop policy if exists "Public can read UMKM products" on public.umkm_products;
 drop policy if exists "Public can read poskamling shifts" on public.poskamling_shifts;
 drop policy if exists "Users can read their own role" on public.user_roles;
+drop policy if exists "Authenticated users can read role permissions" on public.role_permissions;
+drop policy if exists "Superadmins can insert role permissions" on public.role_permissions;
+drop policy if exists "Superadmins can update role permissions" on public.role_permissions;
+drop policy if exists "Superadmins can delete role permissions" on public.role_permissions;
 drop policy if exists "Admins can create announcements" on public.announcements;
 drop policy if exists "Admins can update announcements" on public.announcements;
 drop policy if exists "Admins can delete announcements" on public.announcements;
@@ -1079,6 +1226,18 @@ create policy "Admins can create APBDesa records"
 create policy "Users can read their own role"
   on public.user_roles for select to authenticated
   using (user_id = (select auth.uid()));
+create policy "Authenticated users can read role permissions"
+  on public.role_permissions for select to authenticated using (true);
+create policy "Superadmins can insert role permissions"
+  on public.role_permissions for insert to authenticated
+  with check ((select public.is_superadmin()));
+create policy "Superadmins can update role permissions"
+  on public.role_permissions for update to authenticated
+  using ((select public.is_superadmin()))
+  with check ((select public.is_superadmin()));
+create policy "Superadmins can delete role permissions"
+  on public.role_permissions for delete to authenticated
+  using ((select public.is_superadmin()));
 create policy "Users can read their own attendance"
   on public.attendance_records for select to authenticated
   using (user_id = (select auth.uid()));
@@ -1863,6 +2022,9 @@ grant select on table public.subdistricts to anon, authenticated;
 grant select on table public.villages to anon, authenticated;
 revoke all on table public.user_roles from anon, authenticated;
 grant select on table public.user_roles to authenticated;
+revoke all on table public.role_permissions from anon, authenticated;
+grant select on table public.role_permissions to authenticated;
+grant insert, update, delete on table public.role_permissions to authenticated;
 grant select on table
   public.announcements,
   public.village_news,

@@ -20,7 +20,23 @@ export type UserRole =
   | "superadmin"
   | "kepala_desa"
   | "sekretaris_desa"
+  | "kaur_keuangan"
+  | "kaur_perencanaan"
+  | "kaur_tata_usaha_dan_umum"
+  | "kasi_kesejahteraan"
+  | "kasi_pelayanan"
+  | "kepala_dusun"
   | "bpd"
+  | "pkk"
+  | "rt"
+  | "kasi_pemerintahan_kecamatan"
+  | "kasi_pmd_kecamatan"
+  | "kasi_kesra_kecamatan"
+  | "kasi_pelayanan_umum_kecamatan"
+  | "sekcam"
+  | "camat"
+  | "pendamping_apbdes"
+  | "kasi_trantib_kecamatan"
   | "aparatur";
 
 export type AssignmentStatus =
@@ -35,6 +51,12 @@ export type AssignableUser = {
   role: UserRole;
   display_name: string;
   email: string;
+};
+
+export type RolePermission = {
+  role: UserRole;
+  module: string;
+  enabled: boolean;
 };
 
 export type NewAssignment = {
@@ -461,13 +483,71 @@ export async function fetchUserRole(userId: string): Promise<UserRole> {
     data?.role === "superadmin" ||
     data?.role === "kepala_desa" ||
     data?.role === "sekretaris_desa" ||
+    data?.role === "kaur_keuangan" ||
+    data?.role === "kaur_perencanaan" ||
+    data?.role === "kaur_tata_usaha_dan_umum" ||
+    data?.role === "kasi_kesejahteraan" ||
+    data?.role === "kasi_pelayanan" ||
+    data?.role === "kepala_dusun" ||
     data?.role === "bpd" ||
+    data?.role === "pkk" ||
+    data?.role === "rt" ||
+    data?.role === "kasi_pemerintahan_kecamatan" ||
+    data?.role === "kasi_pmd_kecamatan" ||
+    data?.role === "kasi_kesra_kecamatan" ||
+    data?.role === "kasi_pelayanan_umum_kecamatan" ||
+    data?.role === "sekcam" ||
+    data?.role === "camat" ||
+    data?.role === "pendamping_apbdes" ||
+    data?.role === "kasi_trantib_kecamatan" ||
     data?.role === "aparatur"
   ) {
     return data.role;
   }
 
   return "user";
+}
+
+export async function fetchRolePermissions(
+  role?: UserRole,
+): Promise<RolePermission[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  let query = supabase
+    .from("role_permissions")
+    .select("role,module,enabled")
+    .order("role", { ascending: true })
+    .order("module", { ascending: true });
+  if (role) query = query.eq("role", role);
+
+  const { data, error } = await query;
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function setRolePermission(
+  role: UserRole,
+  module: string,
+  enabled: boolean,
+): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { error } = await supabase
+    .from("role_permissions")
+    .upsert(
+      {
+        role,
+        module,
+        enabled,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "role,module" },
+    );
+  if (error) throw error;
 }
 
 export async function fetchAssignableUsers(): Promise<AssignableUser[]> {
