@@ -821,7 +821,7 @@ h1, h2, h3, p { margin-top: 0; }
 }
 
   .rt-rw-welcome {
-    background: linear-gradient(120deg, #edf7f1, #f8fbf9);
+    background: linear-gradient(110deg, #285640, #527a5d);
   }
 
   .rt-rw-editor {
@@ -860,6 +860,38 @@ h1, h2, h3, p { margin-top: 0; }
     background: #eaf7ef;
     color: #2d6849;
     font-size: 13px;
+  }
+
+  .primary-button,
+  .secondary-button {
+    min-height: 38px;
+    padding: 0 14px;
+    border-radius: 8px;
+    font-family: "DM Sans", sans-serif;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .primary-button {
+    border: 0;
+    color: #fff;
+    background: #37694f;
+  }
+
+  .primary-button:hover {
+    background: #2d5d45;
+  }
+
+  .primary-button:disabled {
+    cursor: not-allowed;
+    opacity: .55;
+  }
+
+  .secondary-button {
+    border: 1px solid #dce7df;
+    color: #4f6c5b;
+    background: #fff;
   }
 
   .rt-rw-summary-grid {
