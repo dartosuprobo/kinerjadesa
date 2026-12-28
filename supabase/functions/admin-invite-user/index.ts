@@ -80,6 +80,12 @@ Deno.serve(async (request: Request) => {
     typeof input.aparaturMemberName === "string" ? input.aparaturMemberName.trim() : "";
   const aparaturMemberVillage =
     typeof input.aparaturMemberVillage === "string" ? input.aparaturMemberVillage.trim() : "";
+  const scopeSubdistrict =
+    typeof input.scopeSubdistrict === "string" ? input.scopeSubdistrict.trim() : "";
+  const scopeVillage =
+    typeof input.scopeVillage === "string" ? input.scopeVillage.trim() : "";
+  const scopeHamlet =
+    typeof input.scopeHamlet === "string" ? input.scopeHamlet.trim() : "";
   const role = input.role;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return jsonResponse({ error: "Alamat email tidak valid." }, 400, headers);
@@ -89,6 +95,15 @@ Deno.serve(async (request: Request) => {
   }
   if (password.length < 8 || password.length > 72) {
     return jsonResponse({ error: "Kata sandi wajib 8 sampai 72 karakter." }, 400, headers);
+  }
+  if (!scopeSubdistrict || scopeSubdistrict.length > 100) {
+    return jsonResponse({ error: "Kecamatan akses wilayah wajib dipilih." }, 400, headers);
+  }
+  if (!scopeVillage || scopeVillage.length > 100) {
+    return jsonResponse({ error: "Desa akses wilayah wajib dipilih." }, 400, headers);
+  }
+  if (role === "kepala_dusun" && (!scopeHamlet || scopeHamlet.length > 100)) {
+    return jsonResponse({ error: "Dusun wajib diisi untuk peran Kepala Dusun." }, 400, headers);
   }
   if (
     role !== "user" &&
@@ -162,6 +177,35 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "Hanya superadmin yang dapat menambahkan pengguna." }, 403, headers);
     }
 
+    const { data: scopeSubdistrictRow, error: scopeSubdistrictError } = await adminClient
+      .from("subdistricts")
+      .select("name")
+      .eq("name", scopeSubdistrict)
+      .eq("regency", "Tuban")
+      .maybeSingle();
+    if (scopeSubdistrictError) {
+      console.error("Unable to verify scope subdistrict:", scopeSubdistrictError);
+      return jsonResponse({ error: "Kecamatan akses wilayah tidak dapat diverifikasi." }, 500, headers);
+    }
+    if (!scopeSubdistrictRow) {
+      return jsonResponse({ error: "Kecamatan akses wilayah tidak valid." }, 400, headers);
+    }
+
+    const { data: scopeVillageRow, error: scopeVillageError } = await adminClient
+      .from("villages")
+      .select("name")
+      .eq("name", scopeVillage)
+      .eq("subdistrict_name", scopeSubdistrict)
+      .eq("regency", "Tuban")
+      .maybeSingle();
+    if (scopeVillageError) {
+      console.error("Unable to verify scope village:", scopeVillageError);
+      return jsonResponse({ error: "Desa akses wilayah tidak dapat diverifikasi." }, 500, headers);
+    }
+    if (!scopeVillageRow) {
+      return jsonResponse({ error: "Desa akses wilayah tidak valid untuk Kecamatan tersebut." }, 400, headers);
+    }
+
     if (role === "bpd") {
       const { data: assignedMember, error: assignmentLookupError } = await adminClient
         .from("user_roles")
@@ -229,6 +273,9 @@ Deno.serve(async (request: Request) => {
           bpd_member_village: role === "bpd" ? bpdMemberVillage : null,
           aparatur_member_name: role === "aparatur" ? aparaturMemberName : null,
           aparatur_member_village: role === "aparatur" ? aparaturMemberVillage : null,
+          scope_subdistrict: scopeSubdistrict,
+          scope_village: scopeVillage,
+          scope_hamlet: role === "kepala_dusun" ? scopeHamlet : null,
         },
         { onConflict: "user_id" },
       );

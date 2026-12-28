@@ -740,7 +740,7 @@ function App() {
               onBack={() => chooseModule("Beranda")}
             />
           ) : activeModule === "Pengguna" && authRole === "superadmin" ? (
-            <UserManagement onBack={() => chooseModule("Beranda")} />
+            <UserManagement data={data} onBack={() => chooseModule("Beranda")} />
           ) : activeModule === "Pengaturan" && authRole === "superadmin" ? (
             <RoleAccessSettings
               currentRole={authRole}
@@ -2253,11 +2253,22 @@ function RoleAccessSettings({
   );
 }
 
-function UserManagement({ onBack }: { onBack: () => void }) {
+function UserManagement({
+  data,
+  onBack,
+}: {
+  data: DashboardData;
+  onBack: () => void;
+}) {
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [inviteRole, setInviteRole] = useState<UserRole>("user");
+  const [scopeSubdistrict, setScopeSubdistrict] = useState("");
+  const [scopeVillage, setScopeVillage] = useState("");
+  const filteredScopeVillages = data.villages.filter(
+    (village) => village.subdistrict_name === scopeSubdistrict,
+  );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -2278,6 +2289,15 @@ function UserManagement({ onBack }: { onBack: () => void }) {
       return;
     }
     const role: UserRole = roleValue;
+    const scopeHamlet = String(formData.get("scope_hamlet") ?? "").trim();
+    if (!scopeSubdistrict || !scopeVillage) {
+      setErrorMessage("Pilih Kecamatan dan Desa untuk akses wilayah akun.");
+      return;
+    }
+    if (role === "kepala_dusun" && !scopeHamlet) {
+      setErrorMessage("Dusun wajib diisi untuk peran Kepala Dusun.");
+      return;
+    }
     if (password.length < 8 || password.length > 72) {
       setErrorMessage("Kata sandi wajib 8 sampai 72 karakter.");
       return;
@@ -2327,6 +2347,9 @@ function UserManagement({ onBack }: { onBack: () => void }) {
           fullName,
           password,
           role,
+          scopeSubdistrict,
+          scopeVillage,
+          scopeHamlet: role === "kepala_dusun" ? scopeHamlet : null,
           bpdMemberName: bpdMember?.name ?? null,
           bpdMemberVillage: bpdMember?.village ?? null,
           aparaturMemberName: aparaturMember?.name ?? null,
@@ -2343,6 +2366,8 @@ function UserManagement({ onBack }: { onBack: () => void }) {
       setSuccessMessage(response.message);
       form.reset();
       setInviteRole("user");
+      setScopeSubdistrict("");
+      setScopeVillage("");
     } catch (error: unknown) {
       let message = getErrorMessage(error);
       if (typeof error === "object" && error !== null && "context" in error && error.context instanceof Response) {
@@ -2412,6 +2437,56 @@ function UserManagement({ onBack }: { onBack: () => void }) {
               ))}
             </select>
           </label>
+          <div className="announcement-fields-row">
+            <label className="announcement-field">
+              <span>Kecamatan</span>
+              <select
+                name="scope_subdistrict"
+                value={scopeSubdistrict}
+                onChange={(event) => {
+                  setScopeSubdistrict(event.target.value);
+                  setScopeVillage("");
+                }}
+                required
+              >
+                <option value="">Pilih Kecamatan</option>
+                {data.subdistricts.map((subdistrict) => (
+                  <option key={subdistrict.id} value={subdistrict.name}>
+                    {subdistrict.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="announcement-field">
+              <span>Desa</span>
+              <select
+                name="scope_village"
+                value={scopeVillage}
+                onChange={(event) => setScopeVillage(event.target.value)}
+                required
+              >
+                <option value="">Pilih Desa</option>
+                {filteredScopeVillages.map((village) => (
+                  <option key={village.id} value={village.name}>
+                    {village.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {inviteRole === "kepala_dusun" && (
+            <label className="announcement-field">
+              <span>Dusun</span>
+              <input
+                name="scope_hamlet"
+                type="text"
+                maxLength={100}
+                placeholder="Nama dusun"
+                required
+              />
+              <small className="announcement-hint">Dusun wajib ditentukan untuk peran Kepala Dusun.</small>
+            </label>
+          )}
           {inviteRole === "bpd" && (
             <label className="announcement-field">
               <span>Anggota BPD</span>

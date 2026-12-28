@@ -713,6 +713,12 @@ alter table public.user_roles
 alter table public.user_roles
   add column if not exists aparatur_member_village text;
 alter table public.user_roles
+  add column if not exists scope_subdistrict text;
+alter table public.user_roles
+  add column if not exists scope_village text;
+alter table public.user_roles
+  add column if not exists scope_hamlet text;
+alter table public.user_roles
   drop constraint if exists user_roles_role_check;
 alter table public.user_roles
   add constraint user_roles_role_check
@@ -764,6 +770,26 @@ alter table public.user_roles
     or (role <> 'aparatur'
       and aparatur_member_name is null
       and aparatur_member_village is null)
+  );
+alter table public.user_roles
+  drop constraint if exists user_roles_scope_check;
+alter table public.user_roles
+  add constraint user_roles_scope_check
+  check (
+    (
+      scope_subdistrict is null
+      and scope_village is null
+      and scope_hamlet is null
+    )
+    or (
+      nullif(pg_catalog.btrim(scope_subdistrict), '') is not null
+      and nullif(pg_catalog.btrim(scope_village), '') is not null
+      and (
+        (role = 'kepala_dusun'
+          and nullif(pg_catalog.btrim(scope_hamlet), '') is not null)
+        or (role <> 'kepala_dusun' and scope_hamlet is null)
+      )
+    )
   );
 
 create table if not exists public.subdistricts (
