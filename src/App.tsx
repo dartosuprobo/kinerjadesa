@@ -2770,11 +2770,13 @@ function UserManagement({
                   {user.is_active ? "Aktif" : "Nonaktif"}
                 </span>
                 <span className="managed-user-scope">
-                  {[
-                    user.scope_subdistrict,
-                    user.scope_village,
-                    user.scope_hamlet,
-                  ].filter(Boolean).join(" · ") || "Wilayah belum diatur"}
+                  {user.role === "superadmin"
+                    ? "Seluruh wilayah"
+                    : [
+                        user.scope_subdistrict,
+                        user.scope_village,
+                        user.scope_hamlet,
+                      ].filter(Boolean).join(" · ") || "Wilayah belum diatur"}
                 </span>
                 <div className="managed-user-actions">
                   <button type="button" onClick={() => startEditingUser(user)} disabled={!!userActionId}>
