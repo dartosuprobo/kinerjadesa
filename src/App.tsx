@@ -2286,9 +2286,22 @@ function UserManagement({
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState("");
+  const [usersMessage, setUsersMessage] = useState("");
   const [usersRefreshKey, setUsersRefreshKey] = useState(0);
+  const [editingUser, setEditingUser] = useState<ManagedUser | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editRole, setEditRole] = useState<UserRole>("user");
+  const [editScopeSubdistrict, setEditScopeSubdistrict] = useState("");
+  const [editScopeVillage, setEditScopeVillage] = useState("");
+  const [editBpdMemberIndex, setEditBpdMemberIndex] = useState("");
+  const [editAparaturMemberIndex, setEditAparaturMemberIndex] = useState("");
+  const [statusTarget, setStatusTarget] = useState<ManagedUser | null>(null);
+  const [userActionId, setUserActionId] = useState("");
   const filteredScopeVillages = data.villages.filter(
     (village) => village.subdistrict_name === scopeSubdistrict,
+  );
+  const filteredEditScopeVillages = data.villages.filter(
+    (village) => village.subdistrict_name === editScopeSubdistrict,
   );
 
   useEffect(() => {
@@ -2433,6 +2446,146 @@ function UserManagement({
       setErrorMessage(`Pengguna gagal ditambahkan: ${message}`);
     } finally {
       setSaving(false);
+    }
+  }
+
+  function startEditingUser(user: ManagedUser) {
+    setEditingUser(user);
+    setEditRole(user.role);
+    setEditScopeSubdistrict(user.scope_subdistrict ?? "");
+    setEditScopeVillage(user.scope_village ?? "");
+    const bpdMemberIndex = bpdRecords.findIndex(
+      (member) => member.name === user.bpd_member_name && member.village === user.bpd_member_village,
+    );
+    const aparaturMemberIndex = aparaturRecords.findIndex(
+      (member) => member.name === user.aparatur_member_name && member.village === user.aparatur_member_village,
+    );
+    setEditBpdMemberIndex(bpdMemberIndex >= 0 ? String(bpdMemberIndex) : "");
+    setEditAparaturMemberIndex(aparaturMemberIndex >= 0 ? String(aparaturMemberIndex) : "");
+    setUsersError("");
+  }
+
+  async function handleUpdateUser(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || !editingUser) {
+      setUsersError("Konfigurasi Supabase belum tersedia.");
+      return;
+    }
+
+    const formData = new FormData(event.currentTarget);
+    const fullName = String(formData.get("edit_full_name") ?? "").trim();
+    const email = String(formData.get("edit_email") ?? "").trim();
+    const roleValue = String(formData.get("edit_role") ?? "");
+    const scopeHamlet = String(formData.get("edit_scope_hamlet") ?? "").trim();
+    if (!isUserRole(roleValue)) {
+      setUsersError("Peran akun tidak valid.");
+      return;
+    }
+    const role = roleValue;
+    const subdistrictOnly = isSubdistrictScopeRole(role);
+    if (!fullName || !email || !editScopeSubdistrict || (!subdistrictOnly && !editScopeVillage)) {
+      setUsersError("Nama, email, Kecamatan, dan Desa wajib diisi sesuai peran.");
+      return;
+    }
+    if (role === "kepala_dusun" && !scopeHamlet) {
+      setUsersError("Dusun wajib diisi untuk peran Kepala Dusun.");
+      return;
+    }
+
+    const bpdMember = role === "bpd" ? bpdRecords[Number(editBpdMemberIndex)] : null;
+    const aparaturMember = role === "aparatur"
+      ? aparaturRecords[Number(editAparaturMemberIndex)]
+      : null;
+    if (role === "bpd" && !bpdMember) {
+      setUsersError("Pilih anggota BPD yang akan ditautkan ke akun ini.");
+      return;
+    }
+    if (role === "aparatur" && !aparaturMember) {
+      setUsersError("Pilih aparatur yang akan ditautkan ke akun ini.");
+      return;
+    }
+
+    setEditSaving(true);
+    setUsersError("");
+    setUsersMessage("");
+    try {
+      const { data: response, error } = await supabase.functions.invoke("admin-manage-user", {
+        body: {
+          action: "update",
+          userId: editingUser.user_id,
+          email,
+          fullName,
+          role,
+          scopeSubdistrict: editScopeSubdistrict,
+          scopeVillage: subdistrictOnly ? null : editScopeVillage,
+          scopeHamlet: role === "kepala_dusun" ? scopeHamlet : null,
+          bpdMemberName: bpdMember?.name ?? null,
+          bpdMemberVillage: bpdMember?.village ?? null,
+          aparaturMemberName: aparaturMember?.name ?? null,
+          aparaturMemberVillage: aparaturMember?.village ?? null,
+        },
+      });
+      if (error) throw error;
+      if (typeof response?.message !== "string") {
+        throw new Error("Fungsi pengelolaan pengguna tidak mengembalikan konfirmasi.");
+      }
+      setUsersMessage(response.message);
+      setEditingUser(null);
+      setUsersRefreshKey((current) => current + 1);
+    } catch (error: unknown) {
+      let message = getErrorMessage(error);
+      if (typeof error === "object" && error !== null && "context" in error && error.context instanceof Response) {
+        const responseBody: unknown = await error.context.clone().json().catch(() => null);
+        if (
+          typeof responseBody === "object" &&
+          responseBody !== null &&
+          "error" in responseBody &&
+          typeof responseBody.error === "string"
+        ) {
+          message = responseBody.error;
+        }
+      }
+      setUsersError(`Perubahan pengguna gagal disimpan: ${message}`);
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
+  async function changeUserStatus(user: ManagedUser, action: "disable" | "enable") {
+    if (!supabase) {
+      setUsersError("Konfigurasi Supabase belum tersedia.");
+      return;
+    }
+    setUserActionId(user.user_id);
+    setUsersError("");
+    setUsersMessage("");
+    try {
+      const { data: response, error } = await supabase.functions.invoke("admin-manage-user", {
+        body: { action, userId: user.user_id },
+      });
+      if (error) throw error;
+      if (typeof response?.message !== "string") {
+        throw new Error("Fungsi pengelolaan pengguna tidak mengembalikan konfirmasi.");
+      }
+      setUsersMessage(response.message);
+      setStatusTarget(null);
+      setUsersRefreshKey((current) => current + 1);
+    } catch (error: unknown) {
+      let message = getErrorMessage(error);
+      if (typeof error === "object" && error !== null && "context" in error && error.context instanceof Response) {
+        const responseBody: unknown = await error.context.clone().json().catch(() => null);
+        if (
+          typeof responseBody === "object" &&
+          responseBody !== null &&
+          "error" in responseBody &&
+          typeof responseBody.error === "string"
+        ) {
+          message = responseBody.error;
+        }
+      }
+      setUsersError(`Status pengguna gagal diperbarui: ${message}`);
+    } finally {
+      setUserActionId("");
     }
   }
 
@@ -2596,6 +2749,7 @@ function UserManagement({
           </button>
         </div>
         {usersError && <div className="login-message" role="alert">{usersError}</div>}
+        {usersMessage && <div className="announcement-success" role="status">{usersMessage}</div>}
         {usersLoading ? (
           <div className="loading-line">Memuat daftar pengguna...</div>
         ) : users.length === 0 && !usersError ? (
@@ -2612,6 +2766,9 @@ function UserManagement({
                   </div>
                 </div>
                 <span className="managed-user-role">{roleLabels[user.role] ?? user.role}</span>
+                <span className={`managed-user-status ${user.is_active ? "is-active" : "is-inactive"}`}>
+                  {user.is_active ? "Aktif" : "Nonaktif"}
+                </span>
                 <span className="managed-user-scope">
                   {[
                     user.scope_subdistrict,
@@ -2619,8 +2776,155 @@ function UserManagement({
                     user.scope_hamlet,
                   ].filter(Boolean).join(" · ") || "Wilayah belum diatur"}
                 </span>
+                <div className="managed-user-actions">
+                  <button type="button" onClick={() => startEditingUser(user)} disabled={!!userActionId}>
+                    Ubah
+                  </button>
+                  <button
+                    type="button"
+                    className={user.is_active ? "danger" : ""}
+                    onClick={() => user.is_active
+                      ? setStatusTarget(user)
+                      : void changeUserStatus(user, "enable")}
+                    disabled={!!userActionId}
+                  >
+                    {userActionId === user.user_id
+                      ? "Memproses..."
+                      : user.is_active ? "Nonaktifkan" : "Aktifkan"}
+                  </button>
+                </div>
               </article>
             ))}
+          </div>
+        )}
+        {editingUser && (
+          <form className="announcement-form managed-user-edit-form" onSubmit={handleUpdateUser}>
+            <div className="section-heading">
+              <div>
+                <span className="section-eyebrow">UBAH AKUN</span>
+                <h2>{editingUser.display_name}</h2>
+              </div>
+              <button type="button" className="managed-users-refresh" onClick={() => setEditingUser(null)}>
+                Batal
+              </button>
+            </div>
+            <div className="announcement-fields-row">
+              <label className="announcement-field">
+                <span>Nama</span>
+                <input name="edit_full_name" type="text" maxLength={100} defaultValue={editingUser.display_name} required />
+              </label>
+              <label className="announcement-field">
+                <span>Email</span>
+                <input name="edit_email" type="email" maxLength={254} defaultValue={editingUser.email} required />
+              </label>
+            </div>
+            <label className="announcement-field">
+              <span>Peran akun</span>
+              <select
+                name="edit_role"
+                value={editRole}
+                onChange={(event) => {
+                  if (isUserRole(event.target.value)) {
+                    setEditRole(event.target.value);
+                    if (isSubdistrictScopeRole(event.target.value)) setEditScopeVillage("");
+                  }
+                }}
+              >
+                {roleOptions.map(({ value, label }) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <div className={`announcement-fields-row ${isSubdistrictScopeRole(editRole) ? "scope-fields-single" : ""}`}>
+              <label className="announcement-field">
+                <span>Kecamatan</span>
+                <select
+                  value={editScopeSubdistrict}
+                  onChange={(event) => {
+                    setEditScopeSubdistrict(event.target.value);
+                    setEditScopeVillage("");
+                  }}
+                  required
+                >
+                  <option value="">Pilih Kecamatan</option>
+                  {data.subdistricts.map((subdistrict) => (
+                    <option key={subdistrict.id} value={subdistrict.name}>{subdistrict.name}</option>
+                  ))}
+                </select>
+              </label>
+              {!isSubdistrictScopeRole(editRole) && (
+                <label className="announcement-field">
+                  <span>Desa</span>
+                  <select value={editScopeVillage} onChange={(event) => setEditScopeVillage(event.target.value)} required>
+                    <option value="">Pilih Desa</option>
+                    {filteredEditScopeVillages.map((village) => (
+                      <option key={village.id} value={village.name}>{village.name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+            {editRole === "kepala_dusun" && (
+              <label className="announcement-field">
+                <span>Dusun</span>
+                <input
+                  name="edit_scope_hamlet"
+                  type="text"
+                  maxLength={100}
+                  defaultValue={editingUser.scope_hamlet ?? ""}
+                  required
+                />
+              </label>
+            )}
+            {editRole === "bpd" && (
+              <label className="announcement-field">
+                <span>Anggota BPD</span>
+                <select value={editBpdMemberIndex} onChange={(event) => setEditBpdMemberIndex(event.target.value)} required>
+                  <option value="">Pilih anggota BPD</option>
+                  {bpdRecords.map((member, index) => (
+                    <option key={`${member.village}-${member.name}-${index}`} value={index}>
+                      {member.name} · Desa {member.village} · {member.position}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {editRole === "aparatur" && (
+              <label className="announcement-field">
+                <span>Aparatur</span>
+                <select value={editAparaturMemberIndex} onChange={(event) => setEditAparaturMemberIndex(event.target.value)} required>
+                  <option value="">Pilih aparatur</option>
+                  {aparaturRecords.map((member, index) => (
+                    <option key={`${member.village}-${member.name}-${index}`} value={index}>
+                      {member.name} · Desa {member.village} · {member.position}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button className="announcement-submit" type="submit" disabled={editSaving}>
+              {editSaving ? "Menyimpan..." : "Simpan perubahan"}
+              {!editSaving && <ArrowRight size={16} />}
+            </button>
+          </form>
+        )}
+        {statusTarget && (
+          <div className="announcement-confirm" role="alertdialog" aria-labelledby="disable-user-title">
+            <div>
+              <h2 id="disable-user-title">Nonaktifkan akun?</h2>
+              <p>Akun {statusTarget.display_name} tidak dapat masuk hingga diaktifkan kembali.</p>
+            </div>
+            <div className="announcement-confirm-actions">
+              <button type="button" onClick={() => setStatusTarget(null)} disabled={!!userActionId}>Batal</button>
+              <button
+                type="button"
+                className="danger"
+                onClick={() => void changeUserStatus(statusTarget, "disable")}
+                disabled={!!userActionId}
+              >
+                {userActionId ? "Memproses..." : "Nonaktifkan"}
+              </button>
+            </div>
           </div>
         )}
       </section>

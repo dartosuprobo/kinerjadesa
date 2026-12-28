@@ -58,9 +58,14 @@ export type ManagedUser = {
   role: UserRole;
   display_name: string;
   email: string;
+  is_active: boolean;
   scope_subdistrict: string | null;
   scope_village: string | null;
   scope_hamlet: string | null;
+  bpd_member_name: string | null;
+  bpd_member_village: string | null;
+  aparatur_member_name: string | null;
+  aparatur_member_village: string | null;
 };
 
 export type RolePermission = {

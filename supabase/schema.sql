@@ -1372,15 +1372,22 @@ $$;
 revoke all on function public.get_assignable_users() from public, anon, authenticated;
 grant execute on function public.get_assignable_users() to authenticated;
 
-create or replace function public.get_manage_users()
+drop function if exists public.get_manage_users();
+
+create function public.get_manage_users()
 returns table (
   user_id uuid,
   role text,
   display_name text,
   email text,
+  is_active boolean,
   scope_subdistrict text,
   scope_village text,
-  scope_hamlet text
+  scope_hamlet text,
+  bpd_member_name text,
+  bpd_member_village text,
+  aparatur_member_name text,
+  aparatur_member_village text
 )
 language sql
 stable
@@ -1396,9 +1403,17 @@ as $$
       'Pengguna'
     ) as display_name,
     coalesce(auth_user.email, '') as email,
+    (
+      auth_user.banned_until is null
+      or auth_user.banned_until <= pg_catalog.now()
+    ) as is_active,
     user_role.scope_subdistrict,
     user_role.scope_village,
-    user_role.scope_hamlet
+    user_role.scope_hamlet,
+    user_role.bpd_member_name,
+    user_role.bpd_member_village,
+    user_role.aparatur_member_name,
+    user_role.aparatur_member_village
   from public.user_roles as user_role
   join auth.users as auth_user
     on auth_user.id = user_role.user_id
