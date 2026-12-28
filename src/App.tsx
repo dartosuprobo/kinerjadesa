@@ -150,7 +150,6 @@ const navigation = [
   { label: "Penugasan", icon: BriefcaseBusiness },
   { label: "Pengumuman", icon: Megaphone },
   { label: "Berita", icon: BookOpen },
-  { label: "Pengguna", icon: UserPlus },
   { label: "Aparatur", icon: Users },
   { label: "BPD", icon: Landmark },
   { label: "PKK", icon: HandHeart },
@@ -159,6 +158,7 @@ const navigation = [
   { label: "Posyandu", icon: Activity },
   { label: "Poskamling", icon: Shield },
   { label: "UMKM", icon: ShoppingBag },
+  { label: "Pengguna", icon: UserPlus },
   { label: "Pengaturan", icon: Settings },
 ];
 
