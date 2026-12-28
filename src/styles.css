@@ -818,6 +818,336 @@ h1, h2, h3, p { margin-top: 0; }
   .apbdesa-form-grid { grid-template-columns: 1fr; gap: 8px; }
   .apbdesa-funding-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .apbdesa-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+
+  .rt-rw-welcome {
+    background: linear-gradient(120deg, #edf7f1, #f8fbf9);
+  }
+
+  .rt-rw-editor {
+    margin-top: 18px;
+  }
+
+  .rt-rw-form-section {
+    display: grid;
+    gap: 12px;
+    padding: 18px;
+    border: 1px solid #e4ebe6;
+    border-radius: 14px;
+    background: #fafcfb;
+  }
+
+  .rt-rw-form-section h3 {
+    margin: 0;
+    color: #2d5f49;
+    font-size: 15px;
+  }
+
+  .rt-rw-map-help {
+    margin: -4px 0 0;
+    color: #708078;
+    font-size: 12px;
+  }
+
+  .rt-rw-map {
+    min-height: 320px;
+    margin: 4px 0 10px;
+  }
+
+  .rt-rw-success {
+    padding: 11px 14px;
+    border-radius: 10px;
+    background: #eaf7ef;
+    color: #2d6849;
+    font-size: 13px;
+  }
+
+  .rt-rw-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin: 18px 0;
+  }
+
+  .rt-rw-summary-grid article {
+    display: grid;
+    gap: 5px;
+    padding: 18px;
+    border: 1px solid #e3eae5;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgba(35, 72, 53, .06);
+  }
+
+  .rt-rw-summary-grid span {
+    color: #708078;
+    font-size: 12px;
+  }
+
+  .rt-rw-summary-grid strong {
+    color: #315e49;
+    font-size: 28px;
+  }
+
+  .rt-rw-summary-grid small {
+    color: #8a9891;
+    font-size: 11px;
+  }
+
+  .rt-rw-emergency {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    margin: 18px 0;
+    padding: 22px;
+    border-radius: 16px;
+    background: #c94d47;
+    color: #fff;
+  }
+
+  .rt-rw-emergency h2 {
+    margin: 5px 0;
+    font-size: 20px;
+  }
+
+  .rt-rw-emergency p {
+    margin: 0;
+    color: #ffe5e3;
+    font-size: 12px;
+  }
+
+  .rt-rw-emergency-button {
+    flex: none;
+    padding: 12px 18px;
+    border-radius: 10px;
+    background: #fff;
+    color: #b8322d;
+    font-weight: 800;
+    text-decoration: none;
+  }
+
+  .rt-rw-status-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .rt-rw-status-card {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid #e5ebe7;
+    border-radius: 12px;
+  }
+
+  .rt-rw-status-card > div:first-child {
+    display: grid;
+    gap: 3px;
+  }
+
+  .rt-rw-status-card strong {
+    color: #345d48;
+  }
+
+  .rt-rw-status-card span {
+    color: #7b8982;
+    font-size: 11px;
+  }
+
+  .rt-rw-badges {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+
+  .rt-rw-badge {
+    display: inline-flex;
+    padding: 5px 8px;
+    border-radius: 999px;
+    background: #eff3f0;
+    color: #66756d !important;
+    font-size: 10px !important;
+    font-weight: 700;
+  }
+
+  .rt-rw-badge.siaga {
+    background: #e1f3e7;
+    color: #32704e !important;
+  }
+
+  .rt-rw-badge.attention {
+    background: #fff0e4;
+    color: #9a5a28 !important;
+  }
+
+  .rt-rw-two-column {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    margin: 18px 0;
+  }
+
+  .rt-rw-duty-list {
+    display: grid;
+    gap: 8px;
+  }
+
+  .rt-rw-duty-list article {
+    display: flex;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid #e6ece8;
+    border-radius: 11px;
+  }
+
+  .rt-rw-duty-list article > svg {
+    flex: none;
+    color: #4f8065;
+  }
+
+  .rt-rw-duty-list article div {
+    display: grid;
+    gap: 3px;
+  }
+
+  .rt-rw-duty-list span,
+  .rt-rw-duty-list small {
+    color: #7b8982;
+    font-size: 11px;
+  }
+
+  .rt-rw-table-wrap {
+    overflow-x: auto;
+  }
+
+  .rt-rw-table-wrap table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .rt-rw-table-wrap th,
+  .rt-rw-table-wrap td {
+    padding: 11px 10px;
+    border-bottom: 1px solid #e7ece9;
+    text-align: left;
+    font-size: 12px;
+  }
+
+  .rt-rw-table-wrap th {
+    color: #728079;
+    font-size: 10px;
+    text-transform: uppercase;
+  }
+
+  .rt-rw-map-section {
+    margin-top: 18px;
+  }
+
+  .rt-rw-map-marker span {
+    display: block;
+    width: 22px;
+    height: 22px;
+    border: 4px solid #fff;
+    border-radius: 50% 50% 50% 0;
+    background: #3f8060;
+    box-shadow: 0 3px 10px rgba(23, 74, 48, .3);
+    transform: rotate(-45deg);
+  }
+
+  .rt-rw-map-marker-record span {
+    width: 18px;
+    height: 18px;
+    background: #d94f48;
+  }
+
+  .rt-rw-record-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .rt-rw-record-card {
+    display: grid;
+    gap: 10px;
+    padding: 15px;
+    border: 1px solid #e5ebe7;
+    border-radius: 12px;
+  }
+
+  .rt-rw-record-card > div:first-child {
+    display: grid;
+    gap: 4px;
+  }
+
+  .rt-rw-record-card strong {
+    color: #345d48;
+  }
+
+  .rt-rw-record-card span,
+  .rt-rw-record-card small {
+    color: #7b8982;
+    font-size: 11px;
+  }
+
+  .rt-rw-record-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .rt-rw-record-meta span {
+    padding: 5px 7px;
+    border-radius: 6px;
+    background: #f1f5f2;
+  }
+
+  .rt-rw-record-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .rt-rw-record-actions button {
+    padding: 7px 10px;
+    border: 1px solid #dce6df;
+    border-radius: 8px;
+    background: #fff;
+    color: #3c6b53;
+    cursor: pointer;
+  }
+
+  .rt-rw-record-actions button:last-child {
+    color: #b9403b;
+  }
+
+  @media (max-width: 800px) {
+    .rt-rw-summary-grid,
+    .rt-rw-status-grid,
+    .rt-rw-two-column,
+    .rt-rw-record-list {
+      grid-template-columns: 1fr;
+    }
+
+    .rt-rw-emergency {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .rt-rw-status-card {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .rt-rw-badges {
+      justify-content: flex-start;
+    }
+
+    .rt-rw-map {
+      min-height: 260px;
+    }
+  }
   .apbdesa-summary-card { padding: 9px; }
   .apbdesa-summary-card strong { font-size: 12px; }
   .apbdesa-chart-row { grid-template-columns: 80px minmax(0, 1fr); }

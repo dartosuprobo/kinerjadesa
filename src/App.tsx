@@ -42,6 +42,7 @@ import {
   createBpdActivity,
   createAnnouncement,
   createPoskamlingShift,
+  createRtRwRecord,
   createPosyanduRecord,
   createAssignment,
   createApbdesaRecord,
@@ -51,6 +52,7 @@ import {
   deleteAparaturActivityDocument,
   deleteAnnouncement,
   deletePoskamlingShift,
+  deleteRtRwRecord,
   deletePosyanduRecord,
   deleteAssignmentAttachment,
   deleteApbdesaSpc,
@@ -71,6 +73,7 @@ import {
   fetchAnnouncements,
   fetchDashboardData,
   fetchPoskamlingShifts,
+  fetchRtRwRecords,
   fetchPosyanduRecords,
   fetchAssignments,
   fetchAssignableUsers,
@@ -95,6 +98,7 @@ import {
   updateAnnouncement,
   updateApbdesaRecord,
   updatePoskamlingShift,
+  updateRtRwRecord,
   updatePosyanduRecord,
   startAssignment,
   submitAssignment,
@@ -118,6 +122,8 @@ import {
   type UserRole,
   type UmkmProduct,
   type PoskamlingShift,
+  type RtRwRecord,
+  type NewRtRwRecord,
   type PosyanduRecord,
   type NewPosyanduRecord,
   type Assignment,
@@ -646,6 +652,11 @@ function App() {
             />
           ) : activeModule === "Poskamling" ? (
             <PoskamlingManager
+              canManage={authRole === "admin" || authRole === "superadmin"}
+              onBack={() => chooseModule("Beranda")}
+            />
+          ) : activeModule === "RT / RW" ? (
+            <RtRwManager
               canManage={authRole === "admin" || authRole === "superadmin"}
               onBack={() => chooseModule("Beranda")}
             />
@@ -4165,6 +4176,493 @@ function PoskamlingManager({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function RtRwLocationMap({
+  records,
+  position,
+  onPositionChange,
+  readOnly = false,
+}: {
+  records: RtRwRecord[];
+  position: [number, number] | null;
+  onPositionChange?: (position: [number, number]) => void;
+  readOnly?: boolean;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const markerRef = useRef<L.Marker | null>(null);
+  const recordMarkersRef = useRef<L.Marker[]>([]);
+  const positionChangeRef = useRef(onPositionChange);
+
+  useEffect(() => {
+    positionChangeRef.current = onPositionChange;
+  }, [onPositionChange]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const map = L.map(container, {
+      scrollWheelZoom: false,
+      zoomControl: true,
+    }).setView(position ?? defaultPoskamlingPosition, position ? 15 : 13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap",
+      maxZoom: 19,
+    }).addTo(map);
+
+    if (position) {
+      markerRef.current = L.marker(position, {
+        icon: L.divIcon({
+          className: "rt-rw-map-marker",
+          html: "<span></span>",
+          iconSize: [28, 28],
+          iconAnchor: [14, 28],
+        }),
+        title: "Lokasi data RT/RW",
+      }).addTo(map);
+    }
+
+    mapRef.current = map;
+    if (!readOnly) {
+      map.on("click", (event) => {
+        positionChangeRef.current?.([event.latlng.lat, event.latlng.lng]);
+      });
+    }
+    window.requestAnimationFrame(() => map.invalidateSize());
+
+    return () => {
+      map.off();
+      map.remove();
+      mapRef.current = null;
+      markerRef.current = null;
+      recordMarkersRef.current = [];
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!mapRef.current) return;
+    recordMarkersRef.current.forEach((marker) => marker.remove());
+    recordMarkersRef.current = records
+      .filter((record) => record.latitude !== null && record.longitude !== null)
+      .map((record) =>
+        L.marker([record.latitude as number, record.longitude as number], {
+          icon: L.divIcon({
+            className: "rt-rw-map-marker rt-rw-map-marker-record",
+            html: "<span></span>",
+            iconSize: [24, 24],
+            iconAnchor: [12, 24],
+          }),
+          title: `${record.name} - RT ${record.rt} RW ${record.rw}`,
+        })
+          .addTo(mapRef.current as L.Map)
+          .bindTooltip(
+            `${record.name}<br>RT ${record.rt} / RW ${record.rw}<br>Siaga: ${record.siaga_status}`,
+            { direction: "top" },
+          ),
+      );
+  }, [records]);
+
+  useEffect(() => {
+    if (!mapRef.current) return;
+    if (!position) {
+      markerRef.current?.remove();
+      markerRef.current = null;
+      return;
+    }
+    if (!markerRef.current) {
+      markerRef.current = L.marker(position, {
+        icon: L.divIcon({
+          className: "rt-rw-map-marker",
+          html: "<span></span>",
+          iconSize: [28, 28],
+          iconAnchor: [14, 28],
+        }),
+        title: "Lokasi data RT/RW",
+      }).addTo(mapRef.current);
+    }
+    mapRef.current.setView(position, mapRef.current.getZoom(), { animate: false });
+    markerRef.current.setLatLng(position);
+  }, [position]);
+
+  return (
+    <div
+      ref={containerRef}
+      className="poskamling-map rt-rw-map"
+      role="img"
+      aria-label="Peta lokasi data RT/RW"
+    />
+  );
+}
+
+function RtRwManager({
+  canManage,
+  onBack,
+}: {
+  canManage: boolean;
+  onBack: () => void;
+}) {
+  const [records, setRecords] = useState<RtRwRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [editingRecord, setEditingRecord] = useState<RtRwRecord | null>(null);
+  const [latitude, setLatitude] = useState("");
+  const [longitude, setLongitude] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setErrorMessage("");
+    fetchRtRwRecords()
+      .then((items) => {
+        if (active) setRecords(items);
+      })
+      .catch((error: unknown) => {
+        if (active) setErrorMessage(`Data RT/RW gagal dimuat: ${getErrorMessage(error)}`);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [refreshKey]);
+
+  function handleEdit(record: RtRwRecord) {
+    setEditingRecord(record);
+    setLatitude(record.latitude?.toString() ?? "");
+    setLongitude(record.longitude?.toString() ?? "");
+    setErrorMessage("");
+    setSuccessMessage("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function handleCancelEdit() {
+    setEditingRecord(null);
+    setLatitude("");
+    setLongitude("");
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const nik = String(formData.get("nik") ?? "").trim();
+    const kkNumber = String(formData.get("kk_number") ?? "").trim();
+    const month = String(formData.get("dues_month") ?? "").trim();
+    const parsedLatitude = latitude.trim() ? Number(latitude) : null;
+    const parsedLongitude = longitude.trim() ? Number(longitude) : null;
+
+    if (!/^\d{16}$/.test(nik) || !/^\d{16}$/.test(kkNumber)) {
+      setErrorMessage("NIK dan No. KK harus terdiri dari 16 digit.");
+      return;
+    }
+    if (
+      (parsedLatitude === null) !== (parsedLongitude === null) ||
+      (parsedLatitude !== null &&
+        (!Number.isFinite(parsedLatitude) ||
+          parsedLatitude < -90 ||
+          parsedLatitude > 90 ||
+          parsedLongitude === null ||
+          !Number.isFinite(parsedLongitude) ||
+          parsedLongitude < -180 ||
+          parsedLongitude > 180))
+    ) {
+      setErrorMessage("Koordinat lokasi harus berupa lintang dan bujur yang valid.");
+      return;
+    }
+
+    const record: NewRtRwRecord = {
+      subdistrict: String(formData.get("subdistrict") ?? "").trim(),
+      village: String(formData.get("village") ?? "").trim(),
+      hamlet: String(formData.get("hamlet") ?? "").trim(),
+      name: String(formData.get("name") ?? "").trim(),
+      gender: String(formData.get("gender") ?? "") as NewRtRwRecord["gender"],
+      nik,
+      kk_number: kkNumber,
+      rt: String(formData.get("rt") ?? "").trim(),
+      rw: String(formData.get("rw") ?? "").trim(),
+      address: String(formData.get("address") ?? "").trim(),
+      presence_status: String(formData.get("presence_status") ?? "") as NewRtRwRecord["presence_status"],
+      health_status: String(formData.get("health_status") ?? "") as NewRtRwRecord["health_status"],
+      siaga_status: String(formData.get("siaga_status") ?? "") as NewRtRwRecord["siaga_status"],
+      poskamling_duty: String(formData.get("poskamling_duty") ?? "").trim(),
+      vehicle_duty: String(formData.get("vehicle_duty") ?? "").trim(),
+      dues_month: `${month}-01`,
+      dues_amount: Number(formData.get("dues_amount") ?? 0),
+      dues_status: String(formData.get("dues_status") ?? "") as NewRtRwRecord["dues_status"],
+      latitude: parsedLatitude,
+      longitude: parsedLongitude,
+    };
+
+    if (
+      !record.subdistrict ||
+      !record.village ||
+      !record.hamlet ||
+      !record.name ||
+      !record.gender ||
+      !record.rt ||
+      !record.rw ||
+      !record.address ||
+      !record.presence_status ||
+      !record.health_status ||
+      !record.siaga_status ||
+      !month ||
+      !record.dues_status ||
+      !Number.isFinite(record.dues_amount) ||
+      record.dues_amount < 0
+    ) {
+      setErrorMessage("Semua field wajib dan iuran harus bernilai valid.");
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      if (editingRecord) {
+        await updateRtRwRecord(editingRecord.id, record);
+      } else {
+        await createRtRwRecord(record);
+      }
+      form.reset();
+      setEditingRecord(null);
+      setLatitude("");
+      setLongitude("");
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage(editingRecord ? "Data RT/RW berhasil diperbarui." : "Data RT/RW berhasil ditambahkan.");
+    } catch (error: unknown) {
+      setErrorMessage(`Data RT/RW gagal disimpan: ${getErrorMessage(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(record: RtRwRecord) {
+    if (!window.confirm(`Hapus data ${record.name}?`)) return;
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+    try {
+      await deleteRtRwRecord(record.id);
+      if (editingRecord?.id === record.id) handleCancelEdit();
+      setRefreshKey((current) => current + 1);
+      setSuccessMessage("Data RT/RW berhasil dihapus.");
+    } catch (error: unknown) {
+      setErrorMessage(`Data RT/RW gagal dihapus: ${getErrorMessage(error)}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const parsedLatitude = latitude ? Number(latitude) : null;
+  const parsedLongitude = longitude ? Number(longitude) : null;
+  const mapPosition =
+    parsedLatitude !== null &&
+    parsedLongitude !== null &&
+    Number.isFinite(parsedLatitude) &&
+    Number.isFinite(parsedLongitude)
+      ? ([parsedLatitude, parsedLongitude] as [number, number])
+      : null;
+  const siagaRecords = records.filter((record) => record.siaga_status === "Ya");
+  const healthAttention = records.filter(
+    (record) => record.health_status === "Sakit" || record.health_status === "Ibu Hamil",
+  );
+  const unpaidRecords = records.filter((record) => record.dues_status === "Belum Lunas");
+
+  return (
+    <div className="module-page rt-rw-page">
+      <div className="module-breadcrumb">
+        <button type="button" onClick={onBack}>Beranda</button>
+        <ChevronRight size={14} />
+        <strong>RT / RW</strong>
+      </div>
+      <section className="module-welcome rt-rw-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">DATA WARGA & KESELAMATAN</span>
+          <h1>RT / RW Desa</h1>
+          <p>Data warga, monitoring siaga, jadwal piket, iuran RT, dan lokasi lingkungan.</p>
+          <div className="module-date"><MapPin size={15} /> Pemantauan lingkungan berbasis lokasi</div>
+        </div>
+        <div className="module-art"><span><MapPin size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+
+      {canManage && (
+        <section className="announcement-editor rt-rw-editor">
+          <div className="announcement-editor-heading">
+            <span className="module-info-icon"><Users size={17} /></span>
+            <div>
+              <h2>{editingRecord ? "Ubah data RT/RW" : "Tambah data RT/RW"}</h2>
+              <p>Lengkapi identitas warga dan status kesiagaan lingkungan.</p>
+            </div>
+          </div>
+          <form
+            className="announcement-form"
+            key={editingRecord?.id ?? "new-rt-rw"}
+            onSubmit={handleSubmit}
+          >
+            <div className="rt-rw-form-section">
+              <h3>Identitas Data RT</h3>
+              <div className="announcement-fields-row">
+                <label className="announcement-field"><span>Kecamatan</span><input name="subdistrict" defaultValue={editingRecord?.subdistrict ?? "Senori"} required /></label>
+                <label className="announcement-field"><span>Desa</span><input name="village" defaultValue={editingRecord?.village ?? ""} required /></label>
+              </div>
+              <div className="announcement-fields-row">
+                <label className="announcement-field"><span>Dusun</span><input name="hamlet" defaultValue={editingRecord?.hamlet ?? ""} required /></label>
+                <label className="announcement-field"><span>Nama</span><input name="name" defaultValue={editingRecord?.name ?? ""} required /></label>
+              </div>
+              <div className="announcement-fields-row">
+                <label className="announcement-field"><span>Jenis Kelamin</span><select name="gender" defaultValue={editingRecord?.gender ?? ""} required><option value="" disabled>Pilih</option><option>Laki-laki</option><option>Perempuan</option></select></label>
+                <label className="announcement-field"><span>NIK</span><input name="nik" inputMode="numeric" maxLength={16} defaultValue={editingRecord?.nik ?? ""} required /></label>
+              </div>
+              <div className="announcement-fields-row">
+                <label className="announcement-field"><span>No. KK</span><input name="kk_number" inputMode="numeric" maxLength={16} defaultValue={editingRecord?.kk_number ?? ""} required /></label>
+                <label className="announcement-field"><span>RT</span><input name="rt" defaultValue={editingRecord?.rt ?? ""} required /></label>
+              </div>
+              <div className="announcement-fields-row">
+                <label className="announcement-field"><span>RW</span><input name="rw" defaultValue={editingRecord?.rw ?? ""} required /></label>
+                <label className="announcement-field"><span>Keberadaan</span><select name="presence_status" defaultValue={editingRecord?.presence_status ?? ""} required><option value="" disabled>Pilih</option><option>Ada di rumah</option><option>Tidak di rumah</option></select></label>
+              </div>
+              <label className="announcement-field"><span>Alamat Lengkap</span><textarea name="address" rows={3} defaultValue={editingRecord?.address ?? ""} required /></label>
+            </div>
+
+            <div className="rt-rw-form-section">
+              <h3>Status Kesehatan & Siaga</h3>
+              <div className="announcement-fields-row">
+                <label className="announcement-field"><span>Status Kesehatan</span><select name="health_status" defaultValue={editingRecord?.health_status ?? ""} required><option value="" disabled>Pilih</option><option>Sehat</option><option>Sakit</option><option>Ibu Hamil</option></select></label>
+                <label className="announcement-field"><span>Status Siaga</span><select name="siaga_status" defaultValue={editingRecord?.siaga_status ?? ""} required><option value="" disabled>Pilih</option><option>Ya</option><option>Tidak</option></select></label>
+              </div>
+            </div>
+
+            <div className="rt-rw-form-section">
+              <h3>Piket & Iuran RT</h3>
+              <div className="announcement-fields-row">
+                <label className="announcement-field"><span>Piket Poskamling</span><input name="poskamling_duty" defaultValue={editingRecord?.poskamling_duty ?? ""} placeholder="Contoh: Senin 20.00-22.00" /></label>
+                <label className="announcement-field"><span>Piket Kendaraan Siaga</span><input name="vehicle_duty" defaultValue={editingRecord?.vehicle_duty ?? ""} placeholder="Contoh: Mobil siaga - Selasa" /></label>
+              </div>
+              <div className="announcement-fields-row">
+                <label className="announcement-field"><span>Bulan Iuran</span><input name="dues_month" type="month" defaultValue={editingRecord?.dues_month?.slice(0, 7) ?? getJakartaDateString().slice(0, 7)} required /></label>
+                <label className="announcement-field"><span>Jumlah Iuran</span><input name="dues_amount" type="number" min="0" defaultValue={editingRecord?.dues_amount ?? 0} required /></label>
+              </div>
+              <label className="announcement-field"><span>Status Iuran</span><select name="dues_status" defaultValue={editingRecord?.dues_status ?? "Belum Lunas"} required><option>Lunas</option><option>Belum Lunas</option></select></label>
+            </div>
+
+            <div className="rt-rw-form-section">
+              <h3>Peta Lokasi</h3>
+              <p className="rt-rw-map-help">Klik pada peta untuk memilih lokasi rumah warga.</p>
+              <RtRwLocationMap
+                records={[]}
+                position={mapPosition}
+                onPositionChange={(position) => {
+                  setLatitude(position[0].toFixed(6));
+                  setLongitude(position[1].toFixed(6));
+                }}
+              />
+              <div className="announcement-fields-row">
+                <label className="announcement-field"><span>Lintang</span><input value={latitude} onChange={(event) => setLatitude(event.target.value)} inputMode="decimal" placeholder="-7.014757" /></label>
+                <label className="announcement-field"><span>Bujur</span><input value={longitude} onChange={(event) => setLongitude(event.target.value)} inputMode="decimal" placeholder="111.724621" /></label>
+              </div>
+            </div>
+
+            {errorMessage && <div className="login-message" role="alert">{errorMessage}</div>}
+            {successMessage && <div className="rt-rw-success" role="status">{successMessage}</div>}
+            <div className="announcement-form-actions">
+              {editingRecord && <button type="button" className="secondary-button" onClick={handleCancelEdit}>Batal</button>}
+              <button type="submit" className="primary-button" disabled={saving}>{saving ? "Menimpan..." : editingRecord ? "Simpan Perubahan" : "Tambah Data"}</button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      <section className="rt-rw-summary-grid">
+        <article><span>Total Data RT</span><strong>{records.length}</strong><small>Warga terdaftar</small></article>
+        <article><span>Siaga Aktif</span><strong>{siagaRecords.length}</strong><small>Status siaga Ya</small></article>
+        <article><span>Perhatian Kesehatan</span><strong>{healthAttention.length}</strong><small>Sakit / Ibu Hamil</small></article>
+        <article><span>Iuran Belum Lunas</span><strong>{unpaidRecords.length}</strong><small>Perlu tindak lanjut</small></article>
+      </section>
+
+      <section className="rt-rw-emergency">
+        <div><span className="section-eyebrow">TOMBOL DARURAT</span><h2>Hubungi layanan darurat</h2><p>Gunakan hanya untuk kondisi darurat yang membutuhkan bantuan segera.</p></div>
+        <a href="tel:112" className="rt-rw-emergency-button">Telepon 112</a>
+      </section>
+
+      <section className="section-block rt-rw-monitoring">
+        <SectionHeading eyebrow="MONITORING STATUS SIAGA" title="Kondisi warga dan kesiagaan" />
+        {loading ? <div className="loading-line">Memuat data RT/RW...</div> : records.length === 0 ? <EmptyState label="Belum ada data RT/RW." /> : (
+          <div className="rt-rw-status-grid">
+            {records.map((record) => (
+              <article className="rt-rw-status-card" key={record.id}>
+                <div><strong>{record.name}</strong><span>RT {record.rt} / RW {record.rw} · {record.hamlet}</span></div>
+                <div className="rt-rw-badges">
+                  <span className={`rt-rw-badge ${record.siaga_status === "Ya" ? "siaga" : ""}`}>Siaga {record.siaga_status}</span>
+                  <span className={`rt-rw-badge ${record.health_status !== "Sehat" ? "attention" : ""}`}>{record.health_status}</span>
+                  <span className="rt-rw-badge">{record.presence_status}</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <div className="rt-rw-two-column">
+        <section className="section-block">
+          <SectionHeading eyebrow="PIKET POSKAMLING" title="Jadwal ronda lingkungan" />
+          <div className="rt-rw-duty-list">
+            {records.filter((record) => record.poskamling_duty).map((record) => (
+              <article key={record.id}><Shield size={17} /><div><strong>{record.name}</strong><span>{record.poskamling_duty}</span><small>RT {record.rt} RW {record.rw}</small></div></article>
+            ))}
+            {!loading && records.every((record) => !record.poskamling_duty) && <EmptyState label="Belum ada jadwal piket poskamling." />}
+          </div>
+        </section>
+        <section className="section-block">
+          <SectionHeading eyebrow="PIKET KENDARAAN SIAGA" title="Petugas kendaraan" />
+          <div className="rt-rw-duty-list">
+            {records.filter((record) => record.vehicle_duty).map((record) => (
+              <article key={record.id}><ShieldCheck size={17} /><div><strong>{record.name}</strong><span>{record.vehicle_duty}</span><small>RT {record.rt} RW {record.rw}</small></div></article>
+            ))}
+            {!loading && records.every((record) => !record.vehicle_duty) && <EmptyState label="Belum ada jadwal kendaraan siaga." />}
+          </div>
+        </section>
+      </div>
+
+      <section className="section-block rt-rw-dues">
+        <SectionHeading eyebrow="IURAN RT" title="Status pembayaran iuran" />
+        {records.length > 0 ? (
+          <div className="rt-rw-table-wrap">
+            <table><thead><tr><th>Nama</th><th>RT/RW</th><th>Bulan</th><th>Jumlah</th><th>Status</th></tr></thead><tbody>
+              {records.map((record) => (
+                <tr key={record.id}><td>{record.name}</td><td>RT {record.rt} / RW {record.rw}</td><td>{formatDate(record.dues_month)}</td><td>{formatRupiah(record.dues_amount)}</td><td><span className={`rt-rw-badge ${record.dues_status === "Lunas" ? "siaga" : "attention"}`}>{record.dues_status}</span></td></tr>
+              ))}
+            </tbody></table>
+          </div>
+        ) : <EmptyState label="Belum ada data iuran RT." />}
+      </section>
+
+      <section className="section-block rt-rw-map-section">
+        <SectionHeading eyebrow="PETA LOKASI DATA RT" title="Sebaran lokasi warga" />
+        <RtRwLocationMap records={records} position={null} readOnly />
+      </section>
+
+      <section className="section-block rt-rw-records">
+        <SectionHeading eyebrow="DATA RT/RW" title="Daftar data warga" />
+        {loading ? <div className="loading-line">Memuat data...</div> : records.length === 0 ? <EmptyState label="Belum ada data RT/RW." /> : (
+          <div className="rt-rw-record-list">
+            {records.map((record) => (
+              <article className="rt-rw-record-card" key={record.id}>
+                <div><strong>{record.name}</strong><span>RT {record.rt} / RW {record.rw} · {record.hamlet}</span><small>{record.address}</small></div>
+                <div className="rt-rw-record-meta"><span>NIK {record.nik}</span><span>KK {record.kk_number}</span><span>{record.gender}</span></div>
+                {canManage && <div className="rt-rw-record-actions"><button type="button" onClick={() => handleEdit(record)}>Ubah</button><button type="button" onClick={() => handleDelete(record)} disabled={saving}>Hapus</button></div>}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

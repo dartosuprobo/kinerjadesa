@@ -177,6 +177,42 @@ export type PosyanduRecord = NewPosyanduRecord & {
   created_at: string;
 };
 
+export type RtRwGender = "Laki-laki" | "Perempuan";
+export type RtRwPresence = "Ada di rumah" | "Tidak di rumah";
+export type RtRwHealthStatus = "Sehat" | "Sakit" | "Ibu Hamil";
+export type RtRwSiagaStatus = "Ya" | "Tidak";
+export type RtRwDuesStatus = "Lunas" | "Belum Lunas";
+
+export type NewRtRwRecord = {
+  subdistrict: string;
+  village: string;
+  hamlet: string;
+  name: string;
+  gender: RtRwGender;
+  nik: string;
+  kk_number: string;
+  rt: string;
+  rw: string;
+  address: string;
+  presence_status: RtRwPresence;
+  health_status: RtRwHealthStatus;
+  siaga_status: RtRwSiagaStatus;
+  poskamling_duty: string;
+  vehicle_duty: string;
+  dues_month: string;
+  dues_amount: number;
+  dues_status: RtRwDuesStatus;
+  latitude: number | null;
+  longitude: number | null;
+};
+
+export type RtRwRecord = NewRtRwRecord & {
+  id: string;
+  submitted_by: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type NewAnnouncement = Pick<
   Announcement,
   | "title"
@@ -1608,6 +1644,78 @@ export async function deletePosyanduRecord(id: string): Promise<void> {
 
   const { error } = await supabase
     .from("posyandu_records")
+    .delete()
+    .eq("id", id)
+    .select("id")
+    .single();
+  if (error) throw error;
+}
+
+const rtRwRecordFields =
+  "id,submitted_by,subdistrict,village,hamlet,name,gender,nik,kk_number,rt,rw,address,presence_status,health_status,siaga_status,poskamling_duty,vehicle_duty,dues_month,dues_amount,dues_status,latitude,longitude,created_at,updated_at";
+
+export async function fetchRtRwRecords(): Promise<RtRwRecord[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("rt_rw_records")
+    .select(rtRwRecordFields)
+    .order("subdistrict", { ascending: true })
+    .order("village", { ascending: true })
+    .order("rw", { ascending: true })
+    .order("rt", { ascending: true })
+    .order("name", { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function createRtRwRecord(
+  record: NewRtRwRecord,
+): Promise<RtRwRecord> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  if (!userData.user) throw new Error("Silakan masuk untuk menginput data RT/RW.");
+
+  const { data, error } = await supabase
+    .from("rt_rw_records")
+    .insert({ ...record, submitted_by: userData.user.id })
+    .select(rtRwRecordFields)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateRtRwRecord(
+  id: string,
+  record: NewRtRwRecord,
+): Promise<RtRwRecord> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase
+    .from("rt_rw_records")
+    .update({ ...record, updated_at: new Date().toISOString() })
+    .eq("id", id)
+    .select(rtRwRecordFields)
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteRtRwRecord(id: string): Promise<void> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { error } = await supabase
+    .from("rt_rw_records")
     .delete()
     .eq("id", id)
     .select("id")

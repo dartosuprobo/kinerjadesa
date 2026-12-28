@@ -726,6 +726,43 @@ create table if not exists public.poskamling_shifts (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.rt_rw_records (
+  id uuid primary key default gen_random_uuid(),
+  submitted_by uuid not null references auth.users(id) on delete cascade,
+  subdistrict text not null check (length(pg_catalog.btrim(subdistrict)) > 0),
+  village text not null check (length(pg_catalog.btrim(village)) > 0),
+  hamlet text not null check (length(pg_catalog.btrim(hamlet)) > 0),
+  name text not null check (length(pg_catalog.btrim(name)) > 0),
+  gender text not null check (gender in ('Laki-laki', 'Perempuan')),
+  nik text not null check (nik ~ '^[0-9]{16}$'),
+  kk_number text not null check (kk_number ~ '^[0-9]{16}$'),
+  rt text not null check (length(pg_catalog.btrim(rt)) > 0),
+  rw text not null check (length(pg_catalog.btrim(rw)) > 0),
+  address text not null check (length(pg_catalog.btrim(address)) > 0),
+  presence_status text not null
+    check (presence_status in ('Ada di rumah', 'Tidak di rumah')),
+  health_status text not null
+    check (health_status in ('Sehat', 'Sakit', 'Ibu Hamil')),
+  siaga_status text not null check (siaga_status in ('Ya', 'Tidak')),
+  poskamling_duty text not null default '',
+  vehicle_duty text not null default '',
+  dues_month date not null,
+  dues_amount bigint not null default 0 check (dues_amount >= 0),
+  dues_status text not null default 'Belum Lunas'
+    check (dues_status in ('Lunas', 'Belum Lunas')),
+  latitude double precision,
+  longitude double precision,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (
+    (latitude is null and longitude is null)
+    or (
+      latitude between -90 and 90
+      and longitude between -180 and 180
+    )
+  )
+);
+
 create table if not exists public.attendance_records (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -908,6 +945,10 @@ create index if not exists umkm_products_village_created_at_idx
   on public.umkm_products (village_id, created_at desc);
 create index if not exists poskamling_shifts_village_date_idx
   on public.poskamling_shifts (village_id, date, shift_time);
+create index if not exists rt_rw_records_location_idx
+  on public.rt_rw_records (subdistrict, village, rw, rt);
+create index if not exists rt_rw_records_siaga_idx
+  on public.rt_rw_records (siaga_status, health_status);
 create index if not exists bpd_activities_date_created_idx
   on public.bpd_activities (activity_date desc, created_at desc);
 create unique index if not exists user_roles_bpd_member_assignment_key
@@ -925,6 +966,7 @@ alter table public.announcements enable row level security;
 alter table public.village_news enable row level security;
 alter table public.umkm_products enable row level security;
 alter table public.poskamling_shifts enable row level security;
+alter table public.rt_rw_records enable row level security;
 alter table public.posyandu_records enable row level security;
 alter table public.assignments enable row level security;
 alter table public.apbdesa_records enable row level security;
@@ -976,6 +1018,10 @@ drop policy if exists "Admins can delete UMKM products" on public.umkm_products;
 drop policy if exists "Admins can create Poskamling shifts" on public.poskamling_shifts;
 drop policy if exists "Admins can update Poskamling shifts" on public.poskamling_shifts;
 drop policy if exists "Admins can delete Poskamling shifts" on public.poskamling_shifts;
+drop policy if exists "Public can read RT/RW records" on public.rt_rw_records;
+drop policy if exists "Admins can create RT/RW records" on public.rt_rw_records;
+drop policy if exists "Admins can update RT/RW records" on public.rt_rw_records;
+drop policy if exists "Admins can delete RT/RW records" on public.rt_rw_records;
 drop policy if exists "Public can read Posyandu records" on public.posyandu_records;
 drop policy if exists "Admins can create Posyandu records" on public.posyandu_records;
 drop policy if exists "Admins can update Posyandu records" on public.posyandu_records;
@@ -1003,6 +1049,8 @@ create policy "Public can read UMKM products"
   on public.umkm_products for select to anon, authenticated using (true);
 create policy "Public can read poskamling shifts"
   on public.poskamling_shifts for select to anon, authenticated using (true);
+create policy "Public can read RT/RW records"
+  on public.rt_rw_records for select to anon, authenticated using (true);
 create policy "Public can read Posyandu records"
   on public.posyandu_records for select to anon, authenticated using (true);
 create policy "Users can read assignments"
@@ -1309,6 +1357,19 @@ create policy "Admins can update Poskamling shifts"
   with check ((select public.is_announcement_editor()));
 create policy "Admins can delete Poskamling shifts"
   on public.poskamling_shifts for delete to authenticated
+  using ((select public.is_announcement_editor()));
+create policy "Admins can create RT/RW records"
+  on public.rt_rw_records for insert to authenticated
+  with check (
+    submitted_by = (select auth.uid())
+    and (select public.is_announcement_editor())
+  );
+create policy "Admins can update RT/RW records"
+  on public.rt_rw_records for update to authenticated
+  using ((select public.is_announcement_editor()))
+  with check ((select public.is_announcement_editor()));
+create policy "Admins can delete RT/RW records"
+  on public.rt_rw_records for delete to authenticated
   using ((select public.is_announcement_editor()));
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
@@ -1807,7 +1868,8 @@ grant select on table
   public.village_news,
   public.umkm_products,
   public.poskamling_shifts,
-  public.posyandu_records
+  public.posyandu_records,
+  public.rt_rw_records
 to anon, authenticated;
 revoke all on table public.attendance_records from anon, authenticated;
 grant select (
@@ -1826,6 +1888,9 @@ grant insert, update, delete on table public.announcements to authenticated;
 grant insert, update, delete on table public.village_news to authenticated;
 grant insert, update, delete on table public.umkm_products to authenticated;
 grant insert, update, delete on table public.poskamling_shifts to authenticated;
+revoke all on table public.rt_rw_records from anon, authenticated;
+grant select on table public.rt_rw_records to anon, authenticated;
+grant insert, update, delete on table public.rt_rw_records to authenticated;
 revoke all on table public.posyandu_records from anon, authenticated;
 grant select on table public.posyandu_records to anon, authenticated;
 grant insert, update, delete on table public.posyandu_records to authenticated;
