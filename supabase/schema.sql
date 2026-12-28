@@ -1372,6 +1372,43 @@ $$;
 revoke all on function public.get_assignable_users() from public, anon, authenticated;
 grant execute on function public.get_assignable_users() to authenticated;
 
+create or replace function public.get_manage_users()
+returns table (
+  user_id uuid,
+  role text,
+  display_name text,
+  email text,
+  scope_subdistrict text,
+  scope_village text,
+  scope_hamlet text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    user_role.user_id,
+    user_role.role,
+    coalesce(
+      nullif(pg_catalog.btrim(auth_user.raw_user_meta_data->>'full_name'), ''),
+      split_part(auth_user.email, '@', 1),
+      'Pengguna'
+    ) as display_name,
+    coalesce(auth_user.email, '') as email,
+    user_role.scope_subdistrict,
+    user_role.scope_village,
+    user_role.scope_hamlet
+  from public.user_roles as user_role
+  join auth.users as auth_user
+    on auth_user.id = user_role.user_id
+  where (select public.is_superadmin())
+  order by display_name, auth_user.email;
+$$;
+
+revoke all on function public.get_manage_users() from public, anon, authenticated;
+grant execute on function public.get_manage_users() to authenticated;
+
 create or replace function public.start_assignment(p_assignment_id uuid)
 returns void
 language plpgsql
@@ -2063,6 +2100,7 @@ grant select on table public.subdistricts to anon, authenticated;
 grant select on table public.villages to anon, authenticated;
 revoke all on table public.user_roles from anon, authenticated;
 grant select on table public.user_roles to authenticated;
+grant select, insert, update, delete on table public.user_roles to service_role;
 revoke all on table public.role_permissions from anon, authenticated;
 grant select on table public.role_permissions to authenticated;
 grant insert, update, delete on table public.role_permissions to authenticated;

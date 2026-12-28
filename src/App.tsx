@@ -79,6 +79,7 @@ import {
   fetchPosyanduRecords,
   fetchAssignments,
   fetchAssignableUsers,
+  fetchManagedUsers,
   fetchApbdesaRecords,
   fetchApbdesaRevenues,
   saveApbdesaRevenues,
@@ -132,6 +133,7 @@ import {
   type NewPosyanduRecord,
   type Assignment,
   type AssignableUser,
+  type ManagedUser,
   type AssignmentStatus,
   type NewAssignment,
   type ApbdesaFundingSource,
@@ -2281,9 +2283,35 @@ function UserManagement({
   const [inviteRole, setInviteRole] = useState<UserRole>("user");
   const [scopeSubdistrict, setScopeSubdistrict] = useState("");
   const [scopeVillage, setScopeVillage] = useState("");
+  const [users, setUsers] = useState<ManagedUser[]>([]);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [usersError, setUsersError] = useState("");
+  const [usersRefreshKey, setUsersRefreshKey] = useState(0);
   const filteredScopeVillages = data.villages.filter(
     (village) => village.subdistrict_name === scopeSubdistrict,
   );
+
+  useEffect(() => {
+    let active = true;
+    setUsersLoading(true);
+    setUsersError("");
+    fetchManagedUsers()
+      .then((items) => {
+        if (active) setUsers(items);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setUsersError(`Daftar pengguna gagal dimuat: ${getErrorMessage(error)}`);
+        }
+      })
+      .finally(() => {
+        if (active) setUsersLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [usersRefreshKey]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -2388,6 +2416,7 @@ function UserManagement({
       setInviteRole("user");
       setScopeSubdistrict("");
       setScopeVillage("");
+      setUsersRefreshKey((current) => current + 1);
     } catch (error: unknown) {
       let message = getErrorMessage(error);
       if (typeof error === "object" && error !== null && "context" in error && error.context instanceof Response) {
@@ -2549,6 +2578,51 @@ function UserManagement({
           </button>
         </form>
         <p className="user-manager-note"><ShieldCheck size={15} /> Hanya superadmin yang dapat membuka halaman ini. Penetapan peran juga diverifikasi di server.</p>
+      </section>
+
+      <section className="section-block managed-users-section">
+        <div className="section-heading">
+          <div>
+            <span className="section-eyebrow">AKUN TERDAFTAR</span>
+            <h2>Daftar pengguna</h2>
+          </div>
+          <button
+            type="button"
+            className="managed-users-refresh"
+            onClick={() => setUsersRefreshKey((current) => current + 1)}
+            disabled={usersLoading}
+          >
+            {usersLoading ? "Memuat..." : "Muat ulang"}
+          </button>
+        </div>
+        {usersError && <div className="login-message" role="alert">{usersError}</div>}
+        {usersLoading ? (
+          <div className="loading-line">Memuat daftar pengguna...</div>
+        ) : users.length === 0 && !usersError ? (
+          <EmptyState label="Belum ada akun pengguna terdaftar." />
+        ) : (
+          <div className="managed-users-list">
+            {users.map((user) => (
+              <article className="managed-user-card" key={user.user_id}>
+                <div className="managed-user-identity">
+                  <span className="managed-user-avatar"><UsersRound size={17} /></span>
+                  <div>
+                    <strong>{user.display_name}</strong>
+                    <span>{user.email}</span>
+                  </div>
+                </div>
+                <span className="managed-user-role">{roleLabels[user.role] ?? user.role}</span>
+                <span className="managed-user-scope">
+                  {[
+                    user.scope_subdistrict,
+                    user.scope_village,
+                    user.scope_hamlet,
+                  ].filter(Boolean).join(" · ") || "Wilayah belum diatur"}
+                </span>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

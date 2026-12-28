@@ -53,6 +53,16 @@ export type AssignableUser = {
   email: string;
 };
 
+export type ManagedUser = {
+  user_id: string;
+  role: UserRole;
+  display_name: string;
+  email: string;
+  scope_subdistrict: string | null;
+  scope_village: string | null;
+  scope_hamlet: string | null;
+};
+
 export type RolePermission = {
   role: UserRole;
   module: string;
@@ -556,6 +566,16 @@ export async function fetchAssignableUsers(): Promise<AssignableUser[]> {
   }
 
   const { data, error } = await supabase.rpc("get_assignable_users");
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function fetchManagedUsers(): Promise<ManagedUser[]> {
+  if (!supabase) {
+    throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+
+  const { data, error } = await supabase.rpc("get_manage_users");
   if (error) throw error;
   return data ?? [];
 }

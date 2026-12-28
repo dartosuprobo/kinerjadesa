@@ -200,7 +200,7 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "Hanya superadmin yang dapat menambahkan pengguna." }, 403, headers);
     }
 
-    const { data: scopeSubdistrictRow, error: scopeSubdistrictError } = await adminClient
+    const { data: scopeSubdistrictRow, error: scopeSubdistrictError } = await callerClient
       .from("subdistricts")
       .select("name")
       .eq("name", scopeSubdistrict)
@@ -208,14 +208,22 @@ Deno.serve(async (request: Request) => {
       .maybeSingle();
     if (scopeSubdistrictError) {
       console.error("Unable to verify scope subdistrict:", scopeSubdistrictError);
-      return jsonResponse({ error: "Kecamatan akses wilayah tidak dapat diverifikasi." }, 500, headers);
+      return jsonResponse(
+        {
+          error: `Kecamatan akses wilayah tidak dapat diverifikasi: ${
+            scopeSubdistrictError.message || "kesalahan Supabase"
+          }`,
+        },
+        500,
+        headers,
+      );
     }
     if (!scopeSubdistrictRow) {
       return jsonResponse({ error: "Kecamatan akses wilayah tidak valid." }, 400, headers);
     }
 
     if (!isSubdistrictScopeRole(role)) {
-      const { data: scopeVillageRow, error: scopeVillageError } = await adminClient
+      const { data: scopeVillageRow, error: scopeVillageError } = await callerClient
         .from("villages")
         .select("name")
         .eq("name", scopeVillage)
@@ -224,7 +232,15 @@ Deno.serve(async (request: Request) => {
         .maybeSingle();
       if (scopeVillageError) {
         console.error("Unable to verify scope village:", scopeVillageError);
-        return jsonResponse({ error: "Desa akses wilayah tidak dapat diverifikasi." }, 500, headers);
+        return jsonResponse(
+          {
+            error: `Desa akses wilayah tidak dapat diverifikasi: ${
+              scopeVillageError.message || "kesalahan Supabase"
+            }`,
+          },
+          500,
+          headers,
+        );
       }
       if (!scopeVillageRow) {
         return jsonResponse({ error: "Desa akses wilayah tidak valid untuk Kecamatan tersebut." }, 400, headers);
@@ -326,8 +342,18 @@ Deno.serve(async (request: Request) => {
           headers,
         );
       }
+      const roleErrorDetail = [
+        updateRoleError.message,
+        updateRoleError.code,
+        updateRoleError.details,
+        updateRoleError.hint,
+      ].filter(Boolean).join(" | ");
       return jsonResponse(
-        { error: "Peran akun gagal disimpan. Akun dibatalkan; periksa user_roles di Supabase." },
+        {
+          error: roleErrorDetail
+            ? `Peran akun gagal disimpan: ${roleErrorDetail}`
+            : "Peran akun gagal disimpan. Akun dibatalkan; periksa user_roles di Supabase.",
+        },
         500,
         headers,
       );
