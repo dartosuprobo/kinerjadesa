@@ -464,6 +464,21 @@ const roleOptions = Object.entries(roleLabels).map(([value, label]) => ({
   label,
 }));
 
+const subdistrictScopeRoles: readonly UserRole[] = [
+  "camat",
+  "kasi_pemerintahan_kecamatan",
+  "kasi_pmd_kecamatan",
+  "kasi_kesra_kecamatan",
+  "kasi_pelayanan_umum_kecamatan",
+  "kasi_trantib_kecamatan",
+  "pendamping_apbdes",
+  "sekcam",
+];
+
+function isSubdistrictScopeRole(role: UserRole) {
+  return subdistrictScopeRoles.includes(role);
+}
+
 function App() {
   const [activeModule, setActiveModule] = useState("Beranda");
   const [data, setData] = useState<DashboardData>(emptyDashboardData);
@@ -2290,8 +2305,13 @@ function UserManagement({
     }
     const role: UserRole = roleValue;
     const scopeHamlet = String(formData.get("scope_hamlet") ?? "").trim();
-    if (!scopeSubdistrict || !scopeVillage) {
-      setErrorMessage("Pilih Kecamatan dan Desa untuk akses wilayah akun.");
+    const subdistrictOnly = isSubdistrictScopeRole(role);
+    if (!scopeSubdistrict || (!subdistrictOnly && !scopeVillage)) {
+      setErrorMessage(
+        subdistrictOnly
+          ? "Pilih Kecamatan untuk akses wilayah akun."
+          : "Pilih Kecamatan dan Desa untuk akses wilayah akun.",
+      );
       return;
     }
     if (role === "kepala_dusun" && !scopeHamlet) {
@@ -2348,7 +2368,7 @@ function UserManagement({
           password,
           role,
           scopeSubdistrict,
-          scopeVillage,
+          scopeVillage: subdistrictOnly ? null : scopeVillage,
           scopeHamlet: role === "kepala_dusun" ? scopeHamlet : null,
           bpdMemberName: bpdMember?.name ?? null,
           bpdMemberVillage: bpdMember?.village ?? null,
@@ -2429,7 +2449,10 @@ function UserManagement({
               name="role"
               value={inviteRole}
               onChange={(event) => {
-                if (isUserRole(event.target.value)) setInviteRole(event.target.value);
+                if (isUserRole(event.target.value)) {
+                  setInviteRole(event.target.value);
+                  if (isSubdistrictScopeRole(event.target.value)) setScopeVillage("");
+                }
               }}
             >
               {roleOptions.map(({ value, label }) => (
@@ -2437,7 +2460,7 @@ function UserManagement({
               ))}
             </select>
           </label>
-          <div className="announcement-fields-row">
+          <div className={`announcement-fields-row ${isSubdistrictScopeRole(inviteRole) ? "scope-fields-single" : ""}`}>
             <label className="announcement-field">
               <span>Kecamatan</span>
               <select
@@ -2457,22 +2480,24 @@ function UserManagement({
                 ))}
               </select>
             </label>
-            <label className="announcement-field">
-              <span>Desa</span>
-              <select
-                name="scope_village"
-                value={scopeVillage}
-                onChange={(event) => setScopeVillage(event.target.value)}
-                required
-              >
-                <option value="">Pilih Desa</option>
-                {filteredScopeVillages.map((village) => (
-                  <option key={village.id} value={village.name}>
-                    {village.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {!isSubdistrictScopeRole(inviteRole) && (
+              <label className="announcement-field">
+                <span>Desa</span>
+                <select
+                  name="scope_village"
+                  value={scopeVillage}
+                  onChange={(event) => setScopeVillage(event.target.value)}
+                  required
+                >
+                  <option value="">Pilih Desa</option>
+                  {filteredScopeVillages.map((village) => (
+                    <option key={village.id} value={village.name}>
+                      {village.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
           {inviteRole === "kepala_dusun" && (
             <label className="announcement-field">

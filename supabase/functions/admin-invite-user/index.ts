@@ -7,6 +7,21 @@ const defaultAllowedOrigins = [
   "http://127.0.0.1:5173",
 ];
 
+const subdistrictScopeRoles = new Set([
+  "camat",
+  "kasi_pemerintahan_kecamatan",
+  "kasi_pmd_kecamatan",
+  "kasi_kesra_kecamatan",
+  "kasi_pelayanan_umum_kecamatan",
+  "kasi_trantib_kecamatan",
+  "pendamping_apbdes",
+  "sekcam",
+]);
+
+function isSubdistrictScopeRole(role: unknown): role is string {
+  return typeof role === "string" && subdistrictScopeRoles.has(role);
+}
+
 function getCorsHeaders(origin: string | null): Record<string, string> | null {
   const allowedOrigins = (
     Deno.env.get("APP_ALLOWED_ORIGINS") ?? defaultAllowedOrigins.join(",")
@@ -99,7 +114,7 @@ Deno.serve(async (request: Request) => {
   if (!scopeSubdistrict || scopeSubdistrict.length > 100) {
     return jsonResponse({ error: "Kecamatan akses wilayah wajib dipilih." }, 400, headers);
   }
-  if (!scopeVillage || scopeVillage.length > 100) {
+  if (!isSubdistrictScopeRole(role) && (!scopeVillage || scopeVillage.length > 100)) {
     return jsonResponse({ error: "Desa akses wilayah wajib dipilih." }, 400, headers);
   }
   if (role === "kepala_dusun" && (!scopeHamlet || scopeHamlet.length > 100)) {
@@ -191,19 +206,21 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "Kecamatan akses wilayah tidak valid." }, 400, headers);
     }
 
-    const { data: scopeVillageRow, error: scopeVillageError } = await adminClient
-      .from("villages")
-      .select("name")
-      .eq("name", scopeVillage)
-      .eq("subdistrict_name", scopeSubdistrict)
-      .eq("regency", "Tuban")
-      .maybeSingle();
-    if (scopeVillageError) {
-      console.error("Unable to verify scope village:", scopeVillageError);
-      return jsonResponse({ error: "Desa akses wilayah tidak dapat diverifikasi." }, 500, headers);
-    }
-    if (!scopeVillageRow) {
-      return jsonResponse({ error: "Desa akses wilayah tidak valid untuk Kecamatan tersebut." }, 400, headers);
+    if (!isSubdistrictScopeRole(role)) {
+      const { data: scopeVillageRow, error: scopeVillageError } = await adminClient
+        .from("villages")
+        .select("name")
+        .eq("name", scopeVillage)
+        .eq("subdistrict_name", scopeSubdistrict)
+        .eq("regency", "Tuban")
+        .maybeSingle();
+      if (scopeVillageError) {
+        console.error("Unable to verify scope village:", scopeVillageError);
+        return jsonResponse({ error: "Desa akses wilayah tidak dapat diverifikasi." }, 500, headers);
+      }
+      if (!scopeVillageRow) {
+        return jsonResponse({ error: "Desa akses wilayah tidak valid untuk Kecamatan tersebut." }, 400, headers);
+      }
     }
 
     if (role === "bpd") {
@@ -274,7 +291,7 @@ Deno.serve(async (request: Request) => {
           aparatur_member_name: role === "aparatur" ? aparaturMemberName : null,
           aparatur_member_village: role === "aparatur" ? aparaturMemberVillage : null,
           scope_subdistrict: scopeSubdistrict,
-          scope_village: scopeVillage,
+          scope_village: isSubdistrictScopeRole(role) ? null : scopeVillage,
           scope_hamlet: role === "kepala_dusun" ? scopeHamlet : null,
         },
         { onConflict: "user_id" },

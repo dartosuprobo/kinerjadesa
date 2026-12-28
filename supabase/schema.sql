@@ -782,6 +782,21 @@ alter table public.user_roles
       and scope_hamlet is null
     )
     or (
+      role in (
+        'camat',
+        'kasi_pemerintahan_kecamatan',
+        'kasi_pmd_kecamatan',
+        'kasi_kesra_kecamatan',
+        'kasi_pelayanan_umum_kecamatan',
+        'kasi_trantib_kecamatan',
+        'pendamping_apbdes',
+        'sekcam'
+      )
+      and nullif(pg_catalog.btrim(scope_subdistrict), '') is not null
+      and scope_village is null
+      and scope_hamlet is null
+    )
+    or (
       nullif(pg_catalog.btrim(scope_subdistrict), '') is not null
       and nullif(pg_catalog.btrim(scope_village), '') is not null
       and (
