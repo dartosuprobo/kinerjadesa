@@ -384,21 +384,9 @@ export type AttendanceRecord = {
 
 export type AttendanceAdminRecord = AttendanceRecord & {
   user_id: string;
-  check_in_latitude: number | null;
-  check_in_longitude: number | null;
-  check_in_accuracy: number | null;
-  check_out_latitude: number | null;
-  check_out_longitude: number | null;
-  check_out_accuracy: number | null;
 };
 
 export type AttendanceAction = "check_in" | "check_out";
-
-export type AttendanceLocation = {
-  latitude: number;
-  longitude: number;
-  accuracy: number | null;
-};
 
 function getLocalDateString(date = new Date()) {
   const year = date.getFullYear();
@@ -1490,19 +1478,13 @@ export async function deletePoskamlingShift(id: string): Promise<void> {
   if (error) throw error;
 }
 
-export async function submitAttendanceAction(
-  action: AttendanceAction,
-  location: AttendanceLocation,
-): Promise<void> {
+export async function submitAttendanceAction(action: AttendanceAction): Promise<void> {
   if (!supabase) {
     throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
   }
 
   const { error } = await supabase.rpc("record_attendance", {
     p_action: action,
-    p_latitude: location.latitude,
-    p_longitude: location.longitude,
-    p_accuracy: location.accuracy,
   });
   if (error) throw error;
 }

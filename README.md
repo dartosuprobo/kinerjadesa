@@ -41,9 +41,7 @@ Fitur UMKM mencakup katalog produk dan detail nama usaha, kategori, harga, deskr
 
 Superadmin dapat menambahkan pengguna baru langsung melalui menu **Pengguna** dan memilih role akun. Akun dibuat oleh Supabase Edge Function `admin-invite-user` dengan kata sandi awal, email dikonfirmasi otomatis, dan role ditetapkan di server. Service-role key hanya digunakan di lingkungan Edge Function, tidak pernah di aplikasi browser. Deploy ulang fungsi setelah perubahan ini dengan `supabase functions deploy admin-invite-user`. Origin lokal dan `https://kinerjadesa.vercel.app` diizinkan secara default; untuk domain lain, atur secret `APP_ALLOWED_ORIGINS` sebagai daftar origin dipisahkan koma.
 
-Fitur Absensi memerlukan akun yang sudah masuk, tetapi tidak lagi meminta passkey atau verifikasi biometrik. Passkey yang sebelumnya didaftarkan tidak perlu dihapus; fitur Absensi tidak menggunakannya. Check-in/check-out dan waktu dicatat oleh fungsi Supabase, sementara setiap pengguna hanya dapat membaca riwayat miliknya sendiri. Jalankan ulang `supabase/schema.sql` agar fungsi pencatatan mengizinkan sesi login biasa.
-
-Absensi juga merekam koordinat dan akurasi lokasi saat check-in/check-out. Lokasi dibaca dari GPS browser dan disimpan oleh fungsi Supabase. Pengguna biasa hanya dapat melihat waktu absensi; koordinat lokasi hanya tersedia untuk admin/superadmin melalui fungsi server khusus. Jalankan ulang `supabase/schema.sql` setelah perubahan ini.
+Input Absensi hanya tersedia untuk akun aparatur. Check-in/check-out dan waktunya dicatat oleh fungsi Supabase tanpa meminta atau menyimpan koordinat maupun data lokasi; aparatur hanya dapat membaca riwayat miliknya sendiri, sedangkan admin/superadmin dapat melihat riwayat waktu aparatur. Jalankan ulang `supabase/schema.sql` untuk menerapkan pembatasan role dan menghapus kolom koordinat absensi lama.
 
 Navigasi bawah pada tampilan mobile mengarahkan Layanan ke Absensi, Informasi ke Pengumuman, dan Profil ke akun pengguna. Halaman Profil menampilkan nama/email akun yang login serta menyediakan form ganti kata sandi.
 

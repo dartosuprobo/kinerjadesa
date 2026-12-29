@@ -113,7 +113,6 @@ import {
   type AttendanceAction,
   type AttendanceRecord,
   type AttendanceAdminRecord,
-  type AttendanceLocation,
   type AparaturActivity,
   type AparaturMemberProfile,
   type BpdActivity,
@@ -587,6 +586,14 @@ function App() {
 
   function chooseModule(label: string) {
     if (
+      label === "Absensi" &&
+      authRole !== "aparatur" &&
+      authRole !== "admin" &&
+      authRole !== "superadmin"
+    ) {
+      return;
+    }
+    if (
       label !== "Beranda" &&
       label !== "Pengguna" &&
       label !== "Pengaturan" &&
@@ -601,6 +608,12 @@ function App() {
   const visibleNavigation = navigation.filter(({ label }) => {
     if (label === "Pengguna" || label === "Pengaturan") {
       return authRole === "superadmin";
+    }
+    if (label === "Absensi") {
+      return (
+        (authRole === "aparatur" || authRole === "admin" || authRole === "superadmin") &&
+        rolePermissions[label] !== false
+      );
     }
     return label === "Beranda" || rolePermissions[label] !== false;
   });
@@ -868,7 +881,10 @@ function App() {
         ].filter(({ label }) =>
           label === "Beranda" ||
           label === "Profil" ||
-          rolePermissions[label] !== false,
+          (label === "Absensi"
+            ? (authRole === "aparatur" || authRole === "admin" || authRole === "superadmin") &&
+              rolePermissions[label] !== false
+            : rolePermissions[label] !== false),
         ).map(({ label, icon: Icon }) => {
           const selected =
             (label === "Beranda" && activeModule === "Beranda") ||
@@ -1109,39 +1125,6 @@ function formatAttendanceTime(value: string | null) {
   }).format(new Date(value));
 }
 
-function AttendanceLocationDisplay({
-  label,
-  latitude,
-  longitude,
-  accuracy,
-}: {
-  label: string;
-  latitude: number | null;
-  longitude: number | null;
-  accuracy: number | null;
-}) {
-  if (latitude === null || longitude === null) {
-    return <span className="attendance-location-missing">{label}: belum direkam</span>;
-  }
-
-  const mapUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
-  return (
-    <a
-      className="attendance-location-link"
-      href={mapUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={`Buka lokasi ${label}`}
-    >
-      <MapPin size={13} />
-      <span>
-        {label}: {latitude.toFixed(6)}, {longitude.toFixed(6)}
-        {accuracy !== null && ` · akurasi ${Math.round(accuracy)} m`}
-      </span>
-    </a>
-  );
-}
-
 function AttendanceManager({
   user,
   authRole,
@@ -1169,11 +1152,11 @@ function AttendanceManager({
     let active = true;
     setLoading(true);
     setMessage("");
+    const isAparatur = authRole === "aparatur";
+    const isAdmin = authRole === "admin" || authRole === "superadmin";
     Promise.all([
-      fetchAttendanceRecords(),
-      authRole === "admin" || authRole === "superadmin"
-        ? fetchAdminAttendanceRecords()
-        : Promise.resolve([]),
+      isAparatur ? fetchAttendanceRecords() : Promise.resolve([]),
+      isAdmin ? fetchAdminAttendanceRecords() : Promise.resolve([]),
     ])
       .then(([attendance, allAttendance]) => {
         if (!active) return;
@@ -1195,58 +1178,15 @@ function AttendanceManager({
     };
   }, [user?.id, authRole]);
 
-  function getCurrentLocation(): Promise<AttendanceLocation> {
-    return new Promise((resolve, reject) => {
-      if (!navigator.geolocation) {
-        reject(new Error("Browser tidak mendukung lokasi GPS."));
-        return;
-      }
-
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          resolve({
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-            accuracy: Number.isFinite(position.coords.accuracy)
-              ? position.coords.accuracy
-              : null,
-          });
-        },
-        (error) => {
-          if (error.code === error.PERMISSION_DENIED) {
-            reject(new Error("Izin lokasi ditolak. Aktifkan lokasi untuk melakukan absensi."));
-          } else if (error.code === error.POSITION_UNAVAILABLE) {
-            reject(new Error("Lokasi tidak tersedia. Pastikan GPS atau layanan lokasi aktif."));
-          } else if (error.code === error.TIMEOUT) {
-            reject(new Error("Permintaan lokasi melewati batas waktu. Coba lagi."));
-          } else {
-            reject(new Error("Lokasi gagal dibaca."));
-          }
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 15000,
-          maximumAge: 0,
-        },
-      );
-    });
-  }
-
   async function verifyAndRecord(action: AttendanceAction) {
-    if (!supabase) return;
+    if (!supabase || authRole !== "aparatur") return;
     setBusy(true);
     setMessage("");
     try {
-      const location = await getCurrentLocation();
-      await submitAttendanceAction(action, location);
-      const [attendance, allAttendance] = await Promise.all([
-        fetchAttendanceRecords(),
-        authRole === "admin" || authRole === "superadmin"
-          ? fetchAdminAttendanceRecords()
-          : Promise.resolve([]),
-      ]);
+      await submitAttendanceAction(action);
+      const attendance = await fetchAttendanceRecords();
       setRecords(attendance);
-      setAdminRecords(allAttendance);
+      setAdminRecords([]);
       setMessage(action === "check_in" ? "Check-in berhasil dicatat." : "Check-out berhasil dicatat.");
       setMessageIsError(false);
     } catch (error: unknown) {
@@ -1273,7 +1213,7 @@ function AttendanceManager({
         <div className="module-welcome-copy">
           <span className="section-eyebrow">KEHADIRAN APARATUR DESA</span>
           <h1>Absensi Harian</h1>
-          <p>Catat kehadiran harian menggunakan akun Anda.</p>
+          <p>Catat kehadiran aparatur harian tanpa merekam lokasi.</p>
           <div className="module-date"><CalendarDays size={15} /> {formatAttendanceDate(getJakartaDateString())}</div>
         </div>
         <div className="module-art"><span><ClipboardCheck size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
@@ -1283,12 +1223,12 @@ function AttendanceManager({
         <section className="attendance-panel attendance-login-panel">
           <span className="attendance-icon"><ShieldCheck size={23} /></span>
           <h2>Masuk untuk melakukan absensi</h2>
-          <p>Absensi terhubung ke akun Anda agar catatan kehadiran hanya dapat dilihat oleh pemiliknya.</p>
+          <p>Hanya akun aparatur yang dapat mencatat kehadiran.</p>
           <button className="attendance-primary-button" onClick={onLogin}>
             Masuk <ArrowRight size={15} />
           </button>
         </section>
-      ) : (
+      ) : authRole === "aparatur" ? (
         <>
           <div className="attendance-main-grid">
             <section className="attendance-panel attendance-today-panel">
@@ -1317,11 +1257,11 @@ function AttendanceManager({
                 <span className="attendance-icon"><ShieldCheck size={22} /></span>
                 <div>
                   <h2>Konfirmasi kehadiran</h2>
-                  <p>Catat kehadiran menggunakan akun yang sedang masuk.</p>
+                  <p>Catat kehadiran menggunakan akun aparatur.</p>
                 </div>
               </div>
               <p className="attendance-privacy-note">
-                Waktu dan koordinat lokasi dicatat otomatis oleh server. Lokasi hanya dapat dilihat oleh admin atau superadmin.
+                Absensi hanya mencatat waktu check-in dan check-out, tanpa koordinat atau data lokasi.
               </p>
               <button
                 className="attendance-primary-button"
@@ -1333,44 +1273,6 @@ function AttendanceManager({
               </button>
             </section>
           </div>
-
-          {(authRole === "admin" || authRole === "superadmin") && (
-            <section className="attendance-panel attendance-admin-panel">
-              <div className="attendance-panel-heading">
-                <div>
-                  <span className="section-eyebrow">AKSES ADMIN</span>
-                  <h2>Lokasi absensi seluruh pengguna</h2>
-                </div>
-                {loading && <span className="attendance-loading">Memuat...</span>}
-              </div>
-              {adminRecords.length === 0 && !loading ? (
-                <p className="attendance-empty">Belum ada lokasi absensi.</p>
-              ) : (
-                <div className="attendance-admin-list">
-                  {adminRecords.map((record) => (
-                    <article className="attendance-admin-record" key={record.id}>
-                      <div>
-                        <strong>{record.user_id}</strong>
-                        <span>{formatAttendanceDate(record.work_date)}</span>
-                      </div>
-                      <AttendanceLocationDisplay
-                        label="Check-in"
-                        latitude={record.check_in_latitude}
-                        longitude={record.check_in_longitude}
-                        accuracy={record.check_in_accuracy}
-                      />
-                      <AttendanceLocationDisplay
-                        label="Check-out"
-                        latitude={record.check_out_latitude}
-                        longitude={record.check_out_longitude}
-                        accuracy={record.check_out_accuracy}
-                      />
-                    </article>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
 
           <section className="attendance-panel attendance-history-panel">
             <div className="attendance-panel-heading">
@@ -1392,6 +1294,43 @@ function AttendanceManager({
             )}
           </section>
         </>
+      ) : authRole === "admin" || authRole === "superadmin" ? (
+        <section className="attendance-panel attendance-admin-panel">
+          <div className="attendance-panel-heading">
+            <div>
+              <span className="section-eyebrow">AKSES ADMIN</span>
+              <h2>Riwayat absensi aparatur</h2>
+            </div>
+            {loading && <span className="attendance-loading">Memuat...</span>}
+          </div>
+          {message && (
+            <div className={`attendance-feedback ${messageIsError ? "attendance-feedback-error" : ""}`} role={messageIsError ? "alert" : "status"}>
+              {message}
+            </div>
+          )}
+          {adminRecords.length === 0 && !loading ? (
+            <p className="attendance-empty">Belum ada catatan absensi aparatur.</p>
+          ) : (
+            <div className="attendance-admin-list">
+              {adminRecords.map((record) => (
+                <article className="attendance-admin-record" key={record.id}>
+                  <div>
+                    <strong>{record.user_id}</strong>
+                    <span>{formatAttendanceDate(record.work_date)}</span>
+                  </div>
+                  <span><small>Check-in</small><strong>{formatAttendanceTime(record.check_in)}</strong></span>
+                  <span><small>Check-out</small><strong>{formatAttendanceTime(record.check_out)}</strong></span>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+      ) : (
+        <section className="attendance-panel attendance-login-panel">
+          <span className="attendance-icon"><ShieldCheck size={23} /></span>
+          <h2>Akses khusus aparatur</h2>
+          <p>Akun Anda tidak memiliki akses untuk mencatat atau melihat absensi aparatur.</p>
+        </section>
       )}
     </div>
   );
