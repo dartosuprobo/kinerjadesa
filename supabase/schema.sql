@@ -2165,12 +2165,22 @@ as $$
     attendance.work_date,
     attendance.check_in,
     attendance.check_out,
-    member_role.aparatur_member_name,
-    member_role.aparatur_member_village,
+    coalesce(
+      nullif(pg_catalog.btrim(member_role.aparatur_member_name), ''),
+      nullif(pg_catalog.btrim(auth_user.raw_user_meta_data->>'full_name'), ''),
+      nullif(pg_catalog.split_part(auth_user.email, '@', 1), ''),
+      'Pengguna'
+    ),
+    coalesce(
+      nullif(pg_catalog.btrim(member_role.aparatur_member_village), ''),
+      nullif(pg_catalog.btrim(member_role.scope_village), '')
+    ),
     member_role.role
   from public.attendance_records as attendance
   join public.user_roles as member_role
     on member_role.user_id = attendance.user_id
+  join auth.users as auth_user
+    on auth_user.id = attendance.user_id
   where (select public.is_announcement_editor())
     and member_role.role in (
       'kepala_desa',
