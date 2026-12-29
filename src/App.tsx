@@ -615,10 +615,7 @@ function App() {
       return authRole === "superadmin";
     }
     if (label === "Absensi") {
-      return (
-        (isVillageApparatusRole(authRole) || authRole === "admin" || authRole === "superadmin") &&
-        rolePermissions[label] !== false
-      );
+      return true;
     }
     return label === "Beranda" || rolePermissions[label] !== false;
   });
@@ -886,10 +883,8 @@ function App() {
         ].filter(({ label }) =>
           label === "Beranda" ||
           label === "Profil" ||
-          (label === "Absensi"
-            ? (isVillageApparatusRole(authRole) || authRole === "admin" || authRole === "superadmin") &&
-              rolePermissions[label] !== false
-            : rolePermissions[label] !== false),
+          label === "Absensi" ||
+          rolePermissions[label] !== false,
         ).map(({ label, icon: Icon }) => {
           const selected =
             (label === "Beranda" && activeModule === "Beranda") ||
