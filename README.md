@@ -43,6 +43,8 @@ Superadmin dapat menambahkan pengguna baru langsung melalui menu **Pengguna** da
 
 Menu **Pengguna** juga menyediakan ekspor daftar akun ke CSV, template impor, dan impor CSV untuk membuat akun baru. Kolom wajib template: `full_name`, `email`, dan `role`; kolom wilayah, dusun, anggota BPD, dan aparatur diisi sesuai role. Role dapat memakai kode seperti `kepala_desa` atau label yang tampil di aplikasi. Password awal bersama dimasukkan saat impor dan tidak disimpan di file. Baris tidak valid dilewati dan hasil impor menampilkan rincian kegagalan.
 
+Daftar **Penugasan** ditampilkan sebagai tabel yang memuat status, tugas, penerima, pemberi tugas beserta role dan desanya, jadwal, serta tindak lanjut. Jalankan ulang `supabase/schema.sql` untuk menyediakan RPC `get_assignments` yang mengambil identitas pemberi tugas dengan aman.
+
 Input Absensi tersedia untuk role Kepala Desa, Sekretaris Desa, Kaur Keuangan, Kaur Perencanaan, Kaur Tata Usaha dan Umum, Kasi Pemerintahan, Kasi Kesejahteraan, Kasi Pelayanan, dan Kepala Dusun. Check-in/check-out hanya mencatat waktu tanpa meminta atau menyimpan data lokasi; setiap aparatur hanya dapat membaca riwayatnya sendiri, sedangkan admin/superadmin dapat melihat riwayat waktu seluruh aparatur. Jalankan ulang `supabase/schema.sql` untuk menerapkan role, membatalkan penetapan role Pengguna/Aparatur lama tanpa menghapus akun, dan menghapus kolom koordinat absensi lama.
 
 Navigasi bawah pada tampilan mobile mengarahkan Layanan ke Absensi, Informasi ke Pengumuman, dan Profil ke akun pengguna. Halaman Profil menampilkan nama/email akun yang login serta menyediakan form ganti kata sandi.

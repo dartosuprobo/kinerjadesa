@@ -107,6 +107,9 @@ export type NewAssignment = {
 export type Assignment = NewAssignment & {
   id: string;
   created_by: string;
+  created_by_name: string;
+  created_by_role: UserRole | null;
+  created_by_scope_village: string | null;
   status: AssignmentStatus;
   completion_note: string;
   completion_attachment_path: string | null;
@@ -452,8 +455,6 @@ const aparaturActivityDocumentBucket = "aparatur-activity-documents";
 const aparaturActivityFields = "id,submitted_by,member_name,village,activity_name,activity_date,description,document_path,created_at";
 const posyanduRecordFields =
   "id,submitted_by,subdistrict,village,pos_name,rw,rt,male_residents,female_residents,reporting_month,ilp_status,ilp_note,spm_indicators,created_at";
-const assignmentFields =
-  "id,created_by,assignee_id,assignee_name,title,description,assigned_at,due_date,attachment_path,attachment_name,status,completion_note,completion_attachment_path,completion_attachment_name,feedback_note,created_at,updated_at";
 const assignmentAttachmentBucket = "assignment-files";
 const assignmentAttachmentTypes: Record<string, string> = {
   "application/pdf": "pdf",
@@ -599,15 +600,15 @@ export async function fetchAssignments(): Promise<Assignment[]> {
     throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
   }
 
-  const { data, error } = await supabase
-    .from("assignments")
-    .select(assignmentFields)
-    .order("due_date", { ascending: true })
-    .order("created_at", { ascending: false });
+  const { data, error } = await supabase.rpc("get_assignments");
   if (error) throw error;
 
+  const assignmentRows = (data ?? []) as Omit<
+    Assignment,
+    "attachment_url" | "completion_attachment_url"
+  >[];
   return Promise.all(
-    (data ?? []).map(async (assignment) => {
+    assignmentRows.map(async (assignment) => {
       let attachmentUrl: string | null = null;
       let completionAttachmentUrl: string | null = null;
       if (assignment.attachment_path) {

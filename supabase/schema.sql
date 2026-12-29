@@ -1208,6 +1208,76 @@ $$;
 revoke all on function public.is_assignment_creator() from public, anon, authenticated;
 grant execute on function public.is_assignment_creator() to authenticated;
 
+create or replace function public.get_assignments()
+returns table (
+  id uuid,
+  created_by uuid,
+  assignee_id uuid,
+  assignee_name text,
+  title text,
+  description text,
+  assigned_at date,
+  due_date date,
+  attachment_path text,
+  attachment_name text,
+  status text,
+  completion_note text,
+  completion_attachment_path text,
+  completion_attachment_name text,
+  feedback_note text,
+  created_at timestamptz,
+  updated_at timestamptz,
+  created_by_name text,
+  created_by_role text,
+  created_by_scope_village text
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select
+    assignment.id,
+    assignment.created_by,
+    assignment.assignee_id,
+    assignment.assignee_name,
+    assignment.title,
+    assignment.description,
+    assignment.assigned_at,
+    assignment.due_date,
+    assignment.attachment_path,
+    assignment.attachment_name,
+    assignment.status,
+    assignment.completion_note,
+    assignment.completion_attachment_path,
+    assignment.completion_attachment_name,
+    assignment.feedback_note,
+    assignment.created_at,
+    assignment.updated_at,
+    coalesce(
+      nullif(pg_catalog.btrim(creator.raw_user_meta_data->>'full_name'), ''),
+      nullif(pg_catalog.split_part(creator.email, '@', 1), ''),
+      'Pengguna'
+    ),
+    creator_role.role,
+    creator_role.scope_village
+  from public.assignments as assignment
+  join auth.users as creator
+    on creator.id = assignment.created_by
+  left join public.user_roles as creator_role
+    on creator_role.user_id = assignment.created_by
+  where (select auth.uid()) is not null
+    and (
+      assignment.created_by = (select auth.uid())
+      or assignment.assignee_id = (select auth.uid())
+      or (select public.is_assignment_creator())
+    )
+  order by assignment.due_date asc, assignment.created_at desc;
+$$;
+
+revoke all on function public.get_assignments() from public, anon, authenticated;
+grant execute on function public.get_assignments() to authenticated;
+
 create or replace function public.is_superadmin()
 returns boolean
 language sql

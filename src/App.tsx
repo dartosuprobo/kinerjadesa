@@ -7184,99 +7184,135 @@ function AssignmentManager({
         {loading ? (
           <div className="loading-line">Memuat penugasan...</div>
         ) : assignments.length > 0 ? (
-          <div className="assignment-list">
-            {assignments.map((assignment) => {
-              const isAssignee = assignment.assignee_id === userId;
-              const isCreator = assignment.created_by === userId;
-              return (
-                <article className="assignment-card" key={assignment.id}>
-                  <div className="assignment-card-heading">
-                    <div>
-                      <span className={`assignment-status ${assignment.status}`}>
-                        {assignmentStatusLabels[assignment.status]}
-                      </span>
-                      <h3>{assignment.title}</h3>
-                      <small>
-                        Untuk {assignment.assignee_name} · {formatDate(assignment.assigned_at)}–{formatDate(assignment.due_date)}
-                      </small>
-                    </div>
-                  </div>
-                  <p className="assignment-description">{assignment.description}</p>
-                  {assignment.attachment_url && (
-                    <a className="announcement-attachment" href={assignment.attachment_url} target="_blank" rel="noopener noreferrer">
-                      <FileText size={14} /> {assignment.attachment_name || "Buka lampiran"}
-                    </a>
-                  )}
-                  {assignment.completion_note && (
-                    <div className="assignment-feedback-box">
-                      <strong>Hasil pelaksana</strong>
-                      <p>{assignment.completion_note}</p>
-                      {assignment.completion_attachment_url && (
-                        <a className="announcement-attachment" href={assignment.completion_attachment_url} target="_blank" rel="noopener noreferrer">
-                          <FileText size={14} /> {assignment.completion_attachment_name || "Buka hasil"}
-                        </a>
-                      )}
-                    </div>
-                  )}
-                  {assignment.feedback_note && (
-                    <div className={`assignment-feedback-box ${assignment.status === "revision" ? "revision" : ""}`}>
-                      <strong>{assignment.status === "revision" ? "Catatan revisi" : "Umpan balik pemberi tugas"}</strong>
-                      <p>{assignment.feedback_note}</p>
-                    </div>
-                  )}
-                  {isAssignee && assignment.status === "pending" && (
-                    <button className="assignment-action" type="button" onClick={() => handleStart(assignment)} disabled={saving}>
-                      Mulai mengerjakan <ArrowRight size={14} />
-                    </button>
-                  )}
-                  {isAssignee && (assignment.status === "in_progress" || assignment.status === "revision") && (
-                    <button className="assignment-action" type="button" onClick={() => setCompletionTarget(assignment)} disabled={saving}>
-                      {assignment.status === "revision" ? "Kirim revisi" : "Kirim hasil"} <ArrowRight size={14} />
-                    </button>
-                  )}
-                  {isCreator && assignment.status === "submitted" && (
-                    <div className="assignment-review-actions">
-                      <button type="button" onClick={() => { setReviewTarget(assignment); setReviewStatus("revision"); }} disabled={saving}>
-                        Minta revisi
-                      </button>
-                      <button type="button" className="complete" onClick={() => { setReviewTarget(assignment); setReviewStatus("completed"); }} disabled={saving}>
-                        Tandai selesai
-                      </button>
-                    </div>
-                  )}
-                  {completionTarget?.id === assignment.id && (
-                    <form className="assignment-inline-form" onSubmit={handleCompletion}>
-                      <label className="announcement-field">
-                        <span>Uraian hasil penugasan</span>
-                        <textarea name="completion_note" rows={4} maxLength={3000} placeholder="Tuliskan hasil, kesimpulan, atau perubahan yang telah dilakukan..." required />
-                      </label>
-                      <label className="announcement-field">
-                        <span>Berkas hasil (opsional)</span>
-                        <input name="completion_attachment" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" />
-                      </label>
-                      <div className="assignment-inline-actions">
-                        <button type="button" onClick={() => setCompletionTarget(null)} disabled={saving}>Batal</button>
-                        <button type="submit" disabled={saving}>{saving ? "Mengirim..." : "Kirim hasil"}</button>
-                      </div>
-                    </form>
-                  )}
-                  {reviewTarget?.id === assignment.id && (
-                    <form className="assignment-inline-form" onSubmit={handleReview}>
-                      <label className="announcement-field">
-                        <span>{reviewStatus === "revision" ? "Uraian revisi" : "Umpan balik penyelesaian"}</span>
-                        <textarea name="feedback_note" rows={3} maxLength={1500} placeholder={reviewStatus === "revision" ? "Tuliskan bagian yang perlu diperbaiki..." : "Tuliskan kesimpulan atau catatan penyelesaian..."} required={reviewStatus === "revision"} />
-                      </label>
-                      <div className="assignment-inline-actions">
-                        <button type="button" onClick={() => setReviewTarget(null)} disabled={saving}>Batal</button>
-                        <button type="submit" disabled={saving}>
-                          {saving ? "Menyimpan..." : reviewStatus === "revision" ? "Kirim revisi" : "Tandai selesai"}
-                        </button>
-                      </div>
-                    </form>
-                  )}
-                </article>
-              );
-            })}
+          <div className="assignment-table-section">
+            <div
+              className="assignment-table-wrap"
+              tabIndex={0}
+              aria-label="Daftar penugasan. Geser secara horizontal untuk melihat semua kolom."
+            >
+              <table className="assignment-table" aria-label="Daftar penugasan">
+                <thead>
+                  <tr>
+                    <th scope="col">Status</th>
+                    <th scope="col">Tugas</th>
+                    <th scope="col">Penerima</th>
+                    <th scope="col">Pemberi tugas</th>
+                    <th scope="col">Jadwal</th>
+                    <th scope="col">Hasil &amp; tindak lanjut</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {assignments.map((assignment) => {
+                  const isAssignee = assignment.assignee_id === userId;
+                  const isCreator = assignment.created_by === userId;
+                  return (
+                    <tr key={assignment.id}>
+                      <td>
+                        <span className={`assignment-status ${assignment.status}`}>
+                          {assignmentStatusLabels[assignment.status]}
+                        </span>
+                      </td>
+                      <td className="assignment-task-cell">
+                        <strong className="assignment-table-primary">{assignment.title}</strong>
+                        <p className="assignment-description">{assignment.description}</p>
+                        {assignment.attachment_url && (
+                          <a className="announcement-attachment" href={assignment.attachment_url} target="_blank" rel="noopener noreferrer">
+                            <FileText size={14} /> {assignment.attachment_name || "Buka lampiran"}
+                          </a>
+                        )}
+                      </td>
+                      <td>
+                        <span className="assignment-table-primary">{assignment.assignee_name}</span>
+                      </td>
+                      <td>
+                        <strong className="assignment-table-primary">{assignment.created_by_name}</strong>
+                        <small className="assignment-table-meta">
+                          {[assignment.created_by_role ? assignmentRoleLabels[assignment.created_by_role] : null,
+                            assignment.created_by_scope_village ? `Desa ${assignment.created_by_scope_village}` : null]
+                            .filter(Boolean)
+                            .join(" · ") || "Wilayah belum diatur"}
+                        </small>
+                      </td>
+                      <td className="assignment-schedule-cell">
+                        <span>Mulai {formatDate(assignment.assigned_at)}</span>
+                        <span>Tenggat {formatDate(assignment.due_date)}</span>
+                      </td>
+                      <td className="assignment-followup-cell">
+                        {assignment.completion_note && (
+                          <div className="assignment-feedback-box">
+                            <strong>Hasil pelaksana</strong>
+                            <p>{assignment.completion_note}</p>
+                            {assignment.completion_attachment_url && (
+                              <a className="announcement-attachment" href={assignment.completion_attachment_url} target="_blank" rel="noopener noreferrer">
+                                <FileText size={14} /> {assignment.completion_attachment_name || "Buka hasil"}
+                              </a>
+                            )}
+                          </div>
+                        )}
+                        {assignment.feedback_note && (
+                          <div className={`assignment-feedback-box ${assignment.status === "revision" ? "revision" : ""}`}>
+                            <strong>{assignment.status === "revision" ? "Catatan revisi" : "Umpan balik pemberi tugas"}</strong>
+                            <p>{assignment.feedback_note}</p>
+                          </div>
+                        )}
+                        {isAssignee && assignment.status === "pending" && (
+                          <button className="assignment-action" type="button" onClick={() => handleStart(assignment)} disabled={saving}>
+                            Mulai mengerjakan <ArrowRight size={14} />
+                          </button>
+                        )}
+                        {isAssignee && (assignment.status === "in_progress" || assignment.status === "revision") && (
+                          <button className="assignment-action" type="button" onClick={() => setCompletionTarget(assignment)} disabled={saving}>
+                            {assignment.status === "revision" ? "Kirim revisi" : "Kirim hasil"} <ArrowRight size={14} />
+                          </button>
+                        )}
+                        {isCreator && assignment.status === "submitted" && (
+                          <div className="assignment-review-actions">
+                            <button type="button" onClick={() => { setReviewTarget(assignment); setReviewStatus("revision"); }} disabled={saving}>
+                              Minta revisi
+                            </button>
+                            <button type="button" className="complete" onClick={() => { setReviewTarget(assignment); setReviewStatus("completed"); }} disabled={saving}>
+                              Tandai selesai
+                            </button>
+                          </div>
+                        )}
+                        {completionTarget?.id === assignment.id && (
+                          <form className="assignment-inline-form" onSubmit={handleCompletion}>
+                            <label className="announcement-field">
+                              <span>Uraian hasil penugasan</span>
+                              <textarea name="completion_note" rows={4} maxLength={3000} placeholder="Tuliskan hasil, kesimpulan, atau perubahan yang telah dilakukan..." required />
+                            </label>
+                            <label className="announcement-field">
+                              <span>Berkas hasil (opsional)</span>
+                              <input name="completion_attachment" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png" />
+                            </label>
+                            <div className="assignment-inline-actions">
+                              <button type="button" onClick={() => setCompletionTarget(null)} disabled={saving}>Batal</button>
+                              <button type="submit" disabled={saving}>{saving ? "Mengirim..." : "Kirim hasil"}</button>
+                            </div>
+                          </form>
+                        )}
+                        {reviewTarget?.id === assignment.id && (
+                          <form className="assignment-inline-form" onSubmit={handleReview}>
+                            <label className="announcement-field">
+                              <span>{reviewStatus === "revision" ? "Uraian revisi" : "Umpan balik penyelesaian"}</span>
+                              <textarea name="feedback_note" rows={3} maxLength={1500} placeholder={reviewStatus === "revision" ? "Tuliskan bagian yang perlu diperbaiki..." : "Tuliskan kesimpulan atau catatan penyelesaian..."} required={reviewStatus === "revision"} />
+                            </label>
+                            <div className="assignment-inline-actions">
+                              <button type="button" onClick={() => setReviewTarget(null)} disabled={saving}>Batal</button>
+                              <button type="submit" disabled={saving}>
+                                {saving ? "Menyimpan..." : reviewStatus === "revision" ? "Kirim revisi" : "Tandai selesai"}
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <small className="assignment-table-hint">Geser tabel ke samping untuk melihat semua kolom.</small>
           </div>
         ) : (
           <EmptyState label="Belum ada penugasan untuk akun ini." />
