@@ -479,6 +479,10 @@ function isSubdistrictScopeRole(role: UserRole | null) {
   return role !== null && subdistrictScopeRoles.includes(role);
 }
 
+function requiresRegionalScope(role: UserRole) {
+  return role !== "admin" && role !== "superadmin";
+}
+
 function App() {
   const [activeModule, setActiveModule] = useState("Beranda");
   const [data, setData] = useState<DashboardData>(emptyDashboardData);
@@ -2311,7 +2315,8 @@ function UserManagement({
     const role: UserRole = roleValue;
     const scopeHamlet = String(formData.get("scope_hamlet") ?? "").trim();
     const subdistrictOnly = isSubdistrictScopeRole(role);
-    if (!scopeSubdistrict || (!subdistrictOnly && !scopeVillage)) {
+    const hasRegionalScope = requiresRegionalScope(role);
+    if (hasRegionalScope && (!scopeSubdistrict || (!subdistrictOnly && !scopeVillage))) {
       setErrorMessage(
         subdistrictOnly
           ? "Pilih Kecamatan untuk akses wilayah akun."
@@ -2372,8 +2377,8 @@ function UserManagement({
           fullName,
           password,
           role,
-          scopeSubdistrict,
-          scopeVillage: subdistrictOnly ? null : scopeVillage,
+          scopeSubdistrict: hasRegionalScope ? scopeSubdistrict : null,
+          scopeVillage: hasRegionalScope && !subdistrictOnly ? scopeVillage : null,
           scopeHamlet: role === "kepala_dusun" ? scopeHamlet : null,
           bpdMemberName: bpdMember?.name ?? null,
           bpdMemberVillage: bpdMember?.village ?? null,
@@ -2447,8 +2452,17 @@ function UserManagement({
     }
     const role = roleValue;
     const subdistrictOnly = isSubdistrictScopeRole(role);
-    if (!fullName || !email || !editScopeSubdistrict || (!subdistrictOnly && !editScopeVillage)) {
-      setUsersError("Nama, email, Kecamatan, dan Desa wajib diisi sesuai peran.");
+    const hasRegionalScope = requiresRegionalScope(role);
+    if (!fullName || !email) {
+      setUsersError("Nama dan email wajib diisi.");
+      return;
+    }
+    if (hasRegionalScope && (!editScopeSubdistrict || (!subdistrictOnly && !editScopeVillage))) {
+      setUsersError(
+        subdistrictOnly
+          ? "Pilih Kecamatan untuk akses wilayah akun."
+          : "Pilih Kecamatan dan Desa untuk akses wilayah akun.",
+      );
       return;
     }
     if (role === "kepala_dusun" && !scopeHamlet) {
@@ -2480,8 +2494,8 @@ function UserManagement({
           email,
           fullName,
           role,
-          scopeSubdistrict: editScopeSubdistrict,
-          scopeVillage: subdistrictOnly ? null : editScopeVillage,
+          scopeSubdistrict: hasRegionalScope ? editScopeSubdistrict : null,
+          scopeVillage: hasRegionalScope && !subdistrictOnly ? editScopeVillage : null,
           scopeHamlet: role === "kepala_dusun" ? scopeHamlet : null,
           bpdMemberName: bpdMember?.name ?? null,
           bpdMemberVillage: bpdMember?.village ?? null,
@@ -2597,7 +2611,12 @@ function UserManagement({
               onChange={(event) => {
                 if (isUserRole(event.target.value)) {
                   setInviteRole(event.target.value);
-                  if (isSubdistrictScopeRole(event.target.value)) setScopeVillage("");
+                  if (requiresRegionalScope(event.target.value)) {
+                    if (isSubdistrictScopeRole(event.target.value)) setScopeVillage("");
+                  } else {
+                    setScopeSubdistrict("");
+                    setScopeVillage("");
+                  }
                 }
               }}
             >
@@ -2606,45 +2625,47 @@ function UserManagement({
               ))}
             </select>
           </label>
-          <div className={`announcement-fields-row ${isSubdistrictScopeRole(inviteRole) ? "scope-fields-single" : ""}`}>
-            <label className="announcement-field">
-              <span>Kecamatan</span>
-              <select
-                name="scope_subdistrict"
-                value={scopeSubdistrict}
-                onChange={(event) => {
-                  setScopeSubdistrict(event.target.value);
-                  setScopeVillage("");
-                }}
-                required
-              >
-                <option value="">Pilih Kecamatan</option>
-                {data.subdistricts.map((subdistrict) => (
-                  <option key={subdistrict.id} value={subdistrict.name}>
-                    {subdistrict.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {!isSubdistrictScopeRole(inviteRole) && (
+          {requiresRegionalScope(inviteRole) && (
+            <div className={`announcement-fields-row ${isSubdistrictScopeRole(inviteRole) ? "scope-fields-single" : ""}`}>
               <label className="announcement-field">
-                <span>Desa</span>
+                <span>Kecamatan</span>
                 <select
-                  name="scope_village"
-                  value={scopeVillage}
-                  onChange={(event) => setScopeVillage(event.target.value)}
+                  name="scope_subdistrict"
+                  value={scopeSubdistrict}
+                  onChange={(event) => {
+                    setScopeSubdistrict(event.target.value);
+                    setScopeVillage("");
+                  }}
                   required
                 >
-                  <option value="">Pilih Desa</option>
-                  {filteredScopeVillages.map((village) => (
-                    <option key={village.id} value={village.name}>
-                      {village.name}
+                  <option value="">Pilih Kecamatan</option>
+                  {data.subdistricts.map((subdistrict) => (
+                    <option key={subdistrict.id} value={subdistrict.name}>
+                      {subdistrict.name}
                     </option>
                   ))}
                 </select>
               </label>
-            )}
-          </div>
+              {!isSubdistrictScopeRole(inviteRole) && (
+                <label className="announcement-field">
+                  <span>Desa</span>
+                  <select
+                    name="scope_village"
+                    value={scopeVillage}
+                    onChange={(event) => setScopeVillage(event.target.value)}
+                    required
+                  >
+                    <option value="">Pilih Desa</option>
+                    {filteredScopeVillages.map((village) => (
+                      <option key={village.id} value={village.name}>
+                        {village.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
           {inviteRole === "kepala_dusun" && (
             <label className="announcement-field">
               <span>Dusun</span>
@@ -2736,7 +2757,7 @@ function UserManagement({
                   {user.is_active ? "Aktif" : "Nonaktif"}
                 </span>
                 <span className="managed-user-scope">
-                  {user.role === "superadmin"
+                  {user.role === "superadmin" || user.role === "admin"
                     ? "Seluruh wilayah"
                     : [
                         user.scope_subdistrict,
@@ -2794,7 +2815,12 @@ function UserManagement({
                 onChange={(event) => {
                   if (isUserRole(event.target.value)) {
                     setEditRole(event.target.value);
-                    if (isSubdistrictScopeRole(event.target.value)) setEditScopeVillage("");
+                    if (requiresRegionalScope(event.target.value)) {
+                      if (isSubdistrictScopeRole(event.target.value)) setEditScopeVillage("");
+                    } else {
+                      setEditScopeSubdistrict("");
+                      setEditScopeVillage("");
+                    }
                   }
                 }}
               >
@@ -2804,35 +2830,37 @@ function UserManagement({
                 ))}
               </select>
             </label>
-            <div className={`announcement-fields-row ${isSubdistrictScopeRole(editRole) ? "scope-fields-single" : ""}`}>
-              <label className="announcement-field">
-                <span>Kecamatan</span>
-                <select
-                  value={editScopeSubdistrict}
-                  onChange={(event) => {
-                    setEditScopeSubdistrict(event.target.value);
-                    setEditScopeVillage("");
-                  }}
-                  required
-                >
-                  <option value="">Pilih Kecamatan</option>
-                  {data.subdistricts.map((subdistrict) => (
-                    <option key={subdistrict.id} value={subdistrict.name}>{subdistrict.name}</option>
-                  ))}
-                </select>
-              </label>
-              {!isSubdistrictScopeRole(editRole) && (
+            {editRole && requiresRegionalScope(editRole) && (
+              <div className={`announcement-fields-row ${isSubdistrictScopeRole(editRole) ? "scope-fields-single" : ""}`}>
                 <label className="announcement-field">
-                  <span>Desa</span>
-                  <select value={editScopeVillage} onChange={(event) => setEditScopeVillage(event.target.value)} required>
-                    <option value="">Pilih Desa</option>
-                    {filteredEditScopeVillages.map((village) => (
-                      <option key={village.id} value={village.name}>{village.name}</option>
+                  <span>Kecamatan</span>
+                  <select
+                    value={editScopeSubdistrict}
+                    onChange={(event) => {
+                      setEditScopeSubdistrict(event.target.value);
+                      setEditScopeVillage("");
+                    }}
+                    required
+                  >
+                    <option value="">Pilih Kecamatan</option>
+                    {data.subdistricts.map((subdistrict) => (
+                      <option key={subdistrict.id} value={subdistrict.name}>{subdistrict.name}</option>
                     ))}
                   </select>
                 </label>
-              )}
-            </div>
+                {!isSubdistrictScopeRole(editRole) && (
+                  <label className="announcement-field">
+                    <span>Desa</span>
+                    <select value={editScopeVillage} onChange={(event) => setEditScopeVillage(event.target.value)} required>
+                      <option value="">Pilih Desa</option>
+                      {filteredEditScopeVillages.map((village) => (
+                        <option key={village.id} value={village.name}>{village.name}</option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+            )}
             {editRole === "kepala_dusun" && (
               <label className="announcement-field">
                 <span>Dusun</span>

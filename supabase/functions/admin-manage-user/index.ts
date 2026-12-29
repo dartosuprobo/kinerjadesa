@@ -218,10 +218,11 @@ Deno.serve(async (request: Request) => {
     if (targetRole.role === "superadmin" && role !== "superadmin") {
       return jsonResponse({ error: "Peran superadmin tidak dapat diturunkan dari halaman ini." }, 400, headers);
     }
-    if (!scopeSubdistrict || scopeSubdistrict.length > 100) {
+    const hasRegionalScope = role !== "admin" && role !== "superadmin";
+    if (hasRegionalScope && (!scopeSubdistrict || scopeSubdistrict.length > 100)) {
       return jsonResponse({ error: "Kecamatan akses wilayah wajib dipilih." }, 400, headers);
     }
-    if (!isSubdistrictScopeRole(role) && (!scopeVillage || scopeVillage.length > 100)) {
+    if (hasRegionalScope && !isSubdistrictScopeRole(role) && (!scopeVillage || scopeVillage.length > 100)) {
       return jsonResponse({ error: "Desa akses wilayah wajib dipilih." }, 400, headers);
     }
     if (role === "kepala_dusun" && (!scopeHamlet || scopeHamlet.length > 100)) {
@@ -234,21 +235,23 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "Pilih aparatur yang akan ditautkan ke akun ini." }, 400, headers);
     }
 
-    const { data: subdistrict, error: subdistrictError } = await callerClient
-      .from("subdistricts")
-      .select("name")
-      .eq("name", scopeSubdistrict)
-      .eq("regency", "Tuban")
-      .maybeSingle();
-    if (subdistrictError) {
-      console.error("Unable to verify target scope subdistrict:", subdistrictError);
-      return jsonResponse({ error: "Kecamatan akses wilayah tidak dapat diverifikasi." }, 500, headers);
-    }
-    if (!subdistrict) {
-      return jsonResponse({ error: "Kecamatan akses wilayah tidak valid." }, 400, headers);
+    if (hasRegionalScope) {
+      const { data: subdistrict, error: subdistrictError } = await callerClient
+        .from("subdistricts")
+        .select("name")
+        .eq("name", scopeSubdistrict)
+        .eq("regency", "Tuban")
+        .maybeSingle();
+      if (subdistrictError) {
+        console.error("Unable to verify target scope subdistrict:", subdistrictError);
+        return jsonResponse({ error: "Kecamatan akses wilayah tidak dapat diverifikasi." }, 500, headers);
+      }
+      if (!subdistrict) {
+        return jsonResponse({ error: "Kecamatan akses wilayah tidak valid." }, 400, headers);
+      }
     }
 
-    if (!isSubdistrictScopeRole(role)) {
+    if (hasRegionalScope && !isSubdistrictScopeRole(role)) {
       const { data: village, error: villageError } = await callerClient
         .from("villages")
         .select("name")
@@ -318,8 +321,8 @@ Deno.serve(async (request: Request) => {
         bpd_member_village: role === "bpd" ? bpdMemberVillage : null,
         aparatur_member_name: villageApparatusRoles.has(role) ? aparaturMemberName : null,
         aparatur_member_village: villageApparatusRoles.has(role) ? aparaturMemberVillage : null,
-        scope_subdistrict: scopeSubdistrict,
-        scope_village: isSubdistrictScopeRole(role) ? null : scopeVillage,
+        scope_subdistrict: hasRegionalScope ? scopeSubdistrict : null,
+        scope_village: hasRegionalScope && !isSubdistrictScopeRole(role) ? scopeVillage : null,
         scope_hamlet: role === "kepala_dusun" ? scopeHamlet : null,
       }, { onConflict: "user_id" });
     if (roleUpdateError) {

@@ -131,6 +131,10 @@ Deno.serve(async (request: Request) => {
   const scopeHamlet =
     typeof input.scopeHamlet === "string" ? input.scopeHamlet.trim() : "";
   const role = typeof input.role === "string" ? input.role : "";
+  if (!validRoles.has(role)) {
+    return jsonResponse({ error: "Peran akun tidak valid." }, 400, headers);
+  }
+  const hasRegionalScope = role !== "admin" && role !== "superadmin";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return jsonResponse({ error: "Alamat email tidak valid." }, 400, headers);
   }
@@ -140,17 +144,14 @@ Deno.serve(async (request: Request) => {
   if (password.length < 8 || password.length > 72) {
     return jsonResponse({ error: "Kata sandi wajib 8 sampai 72 karakter." }, 400, headers);
   }
-  if (!scopeSubdistrict || scopeSubdistrict.length > 100) {
+  if (hasRegionalScope && (!scopeSubdistrict || scopeSubdistrict.length > 100)) {
     return jsonResponse({ error: "Kecamatan akses wilayah wajib dipilih." }, 400, headers);
   }
-  if (!isSubdistrictScopeRole(role) && (!scopeVillage || scopeVillage.length > 100)) {
+  if (hasRegionalScope && !isSubdistrictScopeRole(role) && (!scopeVillage || scopeVillage.length > 100)) {
     return jsonResponse({ error: "Desa akses wilayah wajib dipilih." }, 400, headers);
   }
   if (role === "kepala_dusun" && (!scopeHamlet || scopeHamlet.length > 100)) {
     return jsonResponse({ error: "Dusun wajib diisi untuk peran Kepala Dusun." }, 400, headers);
-  }
-  if (!validRoles.has(role)) {
-    return jsonResponse({ error: "Peran akun tidak valid." }, 400, headers);
   }
   if (
     role === "bpd" &&
@@ -205,29 +206,31 @@ Deno.serve(async (request: Request) => {
       return jsonResponse({ error: "Hanya superadmin yang dapat menambahkan pengguna." }, 403, headers);
     }
 
-    const { data: scopeSubdistrictRow, error: scopeSubdistrictError } = await callerClient
-      .from("subdistricts")
-      .select("name")
-      .eq("name", scopeSubdistrict)
-      .eq("regency", "Tuban")
-      .maybeSingle();
-    if (scopeSubdistrictError) {
-      console.error("Unable to verify scope subdistrict:", scopeSubdistrictError);
-      return jsonResponse(
-        {
-          error: `Kecamatan akses wilayah tidak dapat diverifikasi: ${
-            scopeSubdistrictError.message || "kesalahan Supabase"
-          }`,
-        },
-        500,
-        headers,
-      );
-    }
-    if (!scopeSubdistrictRow) {
-      return jsonResponse({ error: "Kecamatan akses wilayah tidak valid." }, 400, headers);
+    if (hasRegionalScope) {
+      const { data: scopeSubdistrictRow, error: scopeSubdistrictError } = await callerClient
+        .from("subdistricts")
+        .select("name")
+        .eq("name", scopeSubdistrict)
+        .eq("regency", "Tuban")
+        .maybeSingle();
+      if (scopeSubdistrictError) {
+        console.error("Unable to verify scope subdistrict:", scopeSubdistrictError);
+        return jsonResponse(
+          {
+            error: `Kecamatan akses wilayah tidak dapat diverifikasi: ${
+              scopeSubdistrictError.message || "kesalahan Supabase"
+            }`,
+          },
+          500,
+          headers,
+        );
+      }
+      if (!scopeSubdistrictRow) {
+        return jsonResponse({ error: "Kecamatan akses wilayah tidak valid." }, 400, headers);
+      }
     }
 
-    if (!isSubdistrictScopeRole(role)) {
+    if (hasRegionalScope && !isSubdistrictScopeRole(role)) {
       const { data: scopeVillageRow, error: scopeVillageError } = await callerClient
         .from("villages")
         .select("name")
@@ -319,8 +322,8 @@ Deno.serve(async (request: Request) => {
           bpd_member_village: role === "bpd" ? bpdMemberVillage : null,
           aparatur_member_name: villageApparatusRoles.has(role) ? aparaturMemberName : null,
           aparatur_member_village: villageApparatusRoles.has(role) ? aparaturMemberVillage : null,
-          scope_subdistrict: scopeSubdistrict,
-          scope_village: isSubdistrictScopeRole(role) ? null : scopeVillage,
+          scope_subdistrict: hasRegionalScope ? scopeSubdistrict : null,
+          scope_village: hasRegionalScope && !isSubdistrictScopeRole(role) ? scopeVillage : null,
           scope_hamlet: role === "kepala_dusun" ? scopeHamlet : null,
         },
         { onConflict: "user_id" },
