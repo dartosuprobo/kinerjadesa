@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import * as L from "leaflet";
 import {
   Activity,
@@ -145,6 +145,12 @@ import {
 import { aparaturRecords } from "./aparaturData";
 import { bpdRecords } from "./bpdData";
 import { pkkPokjaRecords } from "./pkkData";
+import {
+  createUserImportCsvTemplate,
+  createUsersCsv,
+  parseUserImportCsv,
+  type UserImportCsvRow,
+} from "./userCsv";
 
 const navigation = [
   { label: "Beranda", icon: Home },
@@ -405,6 +411,33 @@ function getErrorMessage(error: unknown) {
   }
 
   return "Supabase mengembalikan kesalahan tanpa rincian.";
+}
+
+async function getFunctionErrorMessage(error: unknown) {
+  if (typeof error === "object" && error !== null && "context" in error && error.context instanceof Response) {
+    const responseBody: unknown = await error.context.clone().json().catch(() => null);
+    if (
+      typeof responseBody === "object" &&
+      responseBody !== null &&
+      "error" in responseBody &&
+      typeof responseBody.error === "string"
+    ) {
+      return responseBody.error;
+    }
+  }
+  return getErrorMessage(error);
+}
+
+function downloadCsvFile(filename: string, content: string) {
+  const blob = new Blob([`\uFEFF${content}`], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 function isUserRole(value: string): value is UserRole {
@@ -2238,6 +2271,104 @@ function RoleAccessSettings({
   );
 }
 
+type UserImportPreviewRow = UserImportCsvRow & {
+  resolvedRole: UserRole | null;
+  errors: string[];
+  mappedSubdistrict: string | null;
+  mappedVillage: string | null;
+  bpdMember: (typeof bpdRecords)[number] | null;
+  aparaturMember: (typeof aparaturRecords)[number] | null;
+};
+
+function prepareUserImportPreview(
+  rows: UserImportCsvRow[],
+  users: ManagedUser[],
+  data: DashboardData,
+): UserImportPreviewRow[] {
+  const existingEmails = new Set(users.map((user) => user.email.trim().toLowerCase()));
+  const seenEmails = new Set<string>();
+
+  return rows.map((row) => {
+    const errors: string[] = [];
+    const fullName = row.full_name.trim();
+    const email = row.email.trim().toLowerCase();
+    const normalizedRole = row.role.trim().toLocaleLowerCase("id-ID");
+    const resolvedRole = isUserRole(normalizedRole)
+      ? normalizedRole
+      : roleOptions.find((option) => option.label.toLocaleLowerCase("id-ID") === normalizedRole)?.value ?? null;
+    let mappedSubdistrict: string | null = null;
+    let mappedVillage: string | null = null;
+    let bpdMember: (typeof bpdRecords)[number] | null = null;
+    let aparaturMember: (typeof aparaturRecords)[number] | null = null;
+
+    if (!fullName) errors.push("Nama wajib diisi.");
+    if (fullName.length > 100) errors.push("Nama melebihi 100 karakter.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      errors.push("Email tidak valid.");
+    }
+    if (existingEmails.has(email)) errors.push("Email sudah digunakan akun lain.");
+    if (seenEmails.has(email)) errors.push("Email berulang di dalam file.");
+    if (email) seenEmails.add(email);
+    if (!resolvedRole) errors.push(`Peran "${row.role}" tidak dikenal.`);
+
+    if (resolvedRole && requiresRegionalScope(resolvedRole)) {
+      const subdistrict = data.subdistricts.find(
+        (item) => item.name.toLocaleLowerCase("id-ID") === row.scope_subdistrict.toLocaleLowerCase("id-ID"),
+      );
+      if (!subdistrict) {
+        errors.push("Kecamatan tidak ditemukan.");
+      } else {
+        mappedSubdistrict = subdistrict.name;
+      }
+
+      if (!isSubdistrictScopeRole(resolvedRole)) {
+        const village = data.villages.find(
+          (item) =>
+            item.name.toLocaleLowerCase("id-ID") === row.scope_village.toLocaleLowerCase("id-ID") &&
+            item.subdistrict_name.toLocaleLowerCase("id-ID") === row.scope_subdistrict.toLocaleLowerCase("id-ID"),
+        );
+        if (!village) {
+          errors.push("Desa tidak ditemukan di Kecamatan tersebut.");
+        } else {
+          mappedVillage = village.name;
+        }
+      }
+    }
+
+    if (resolvedRole === "kepala_dusun" && (!row.scope_hamlet || row.scope_hamlet.length > 100)) {
+      errors.push("Dusun wajib diisi dan maksimal 100 karakter.");
+    }
+    if (resolvedRole === "bpd") {
+      bpdMember = bpdRecords.find(
+        (member) =>
+          member.name.toLocaleLowerCase("id-ID") === row.bpd_member_name.toLocaleLowerCase("id-ID") &&
+          member.village.toLocaleLowerCase("id-ID") === row.bpd_member_village.toLocaleLowerCase("id-ID"),
+      ) ?? null;
+      if (!bpdMember) errors.push("Pasangan nama dan desa anggota BPD tidak ditemukan.");
+    }
+    if (resolvedRole && isVillageApparatusRole(resolvedRole)) {
+      aparaturMember = aparaturRecords.find(
+        (member) =>
+          member.name.toLocaleLowerCase("id-ID") === row.aparatur_member_name.toLocaleLowerCase("id-ID") &&
+          member.village.toLocaleLowerCase("id-ID") === row.aparatur_member_village.toLocaleLowerCase("id-ID"),
+      ) ?? null;
+      if (!aparaturMember) errors.push("Pasangan nama dan desa aparatur tidak ditemukan.");
+    }
+
+    return {
+      ...row,
+      full_name: fullName,
+      email,
+      resolvedRole,
+      errors,
+      mappedSubdistrict,
+      mappedVillage,
+      bpdMember,
+      aparaturMember,
+    };
+  });
+}
+
 function UserManagement({
   data,
   onBack,
@@ -2265,6 +2396,11 @@ function UserManagement({
   const [editAparaturMemberIndex, setEditAparaturMemberIndex] = useState("");
   const [statusTarget, setStatusTarget] = useState<ManagedUser | null>(null);
   const [userActionId, setUserActionId] = useState("");
+  const importFileInputRef = useRef<HTMLInputElement>(null);
+  const [importPreview, setImportPreview] = useState<UserImportPreviewRow[] | null>(null);
+  const [importPassword, setImportPassword] = useState("");
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState("");
   const filteredScopeVillages = data.villages.filter(
     (village) => village.subdistrict_name === scopeSubdistrict,
   );
@@ -2293,6 +2429,105 @@ function UserManagement({
       active = false;
     };
   }, [usersRefreshKey]);
+
+  function handleExportUsers() {
+    const date = new Date().toISOString().slice(0, 10);
+    downloadCsvFile(`daftar-pengguna-${date}.csv`, createUsersCsv(users));
+  }
+
+  function handleDownloadImportTemplate() {
+    downloadCsvFile("template-impor-pengguna.csv", createUserImportCsvTemplate());
+  }
+
+  async function handleImportFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setImportError("");
+    setUsersMessage("");
+    setImportPassword("");
+    setImportPreview(null);
+    if (!file.name.toLowerCase().endsWith(".csv")) {
+      setImportError("Pilih file berformat CSV.");
+      return;
+    }
+
+    try {
+      const rows = parseUserImportCsv(await file.text());
+      if (rows.length === 0) throw new Error("File CSV belum berisi data pengguna.");
+      setImportPreview(prepareUserImportPreview(rows, users, data));
+    } catch (error: unknown) {
+      setImportError(`File impor gagal dibaca: ${getErrorMessage(error)}`);
+    }
+  }
+
+  async function handleImportUsers(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || !importPreview || importBusy) return;
+    if (importPassword.length < 8 || importPassword.length > 72) {
+      setImportError("Password awal harus terdiri dari 8 sampai 72 karakter.");
+      return;
+    }
+
+    const validRows = importPreview.filter((row) => row.errors.length === 0);
+    if (validRows.length === 0) {
+      setImportError("Tidak ada baris valid yang dapat diimpor.");
+      return;
+    }
+
+    setImportBusy(true);
+    setImportError("");
+    setUsersMessage("");
+    const failures = importPreview
+      .filter((row) => row.errors.length > 0)
+      .map((row) => `Baris ${row.rowNumber}: ${row.errors.join(" ")}`);
+    let createdCount = 0;
+
+    for (const row of validRows) {
+      if (!row.resolvedRole) continue;
+      try {
+        const { data: response, error } = await supabase.functions.invoke("admin-invite-user", {
+          body: {
+            email: row.email,
+            fullName: row.full_name,
+            password: importPassword,
+            role: row.resolvedRole,
+            scopeSubdistrict: row.mappedSubdistrict,
+            scopeVillage: row.mappedVillage,
+            scopeHamlet: row.resolvedRole === "kepala_dusun" ? row.scope_hamlet : null,
+            bpdMemberName: row.bpdMember?.name ?? null,
+            bpdMemberVillage: row.bpdMember?.village ?? null,
+            aparaturMemberName: row.aparaturMember?.name ?? null,
+            aparaturMemberVillage: row.aparaturMember?.village ?? null,
+          },
+        });
+        if (error) throw error;
+        if (typeof response?.message !== "string") {
+          throw new Error("Fungsi penambahan pengguna tidak mengembalikan konfirmasi.");
+        }
+        createdCount += 1;
+      } catch (error: unknown) {
+        failures.push(`Baris ${row.rowNumber}: ${await getFunctionErrorMessage(error)}`);
+      }
+    }
+
+    setImportBusy(false);
+    setImportPreview(null);
+    setImportPassword("");
+    if (createdCount > 0) {
+      setUsersMessage(`${createdCount} akun berhasil ditambahkan.`);
+      setUsersRefreshKey((current) => current + 1);
+    }
+    setImportError(
+      failures.length > 0
+        ? `Baris yang dilewati atau gagal:\n${failures.join("\n")}`
+        : "",
+    );
+    if (createdCount === 0 && failures.length === 0) {
+      setImportError("Tidak ada akun baru yang berhasil ditambahkan.");
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -2724,17 +2959,135 @@ function UserManagement({
             <span className="section-eyebrow">AKUN TERDAFTAR</span>
             <h2>Daftar pengguna</h2>
           </div>
-          <button
-            type="button"
-            className="managed-users-refresh"
-            onClick={() => setUsersRefreshKey((current) => current + 1)}
-            disabled={usersLoading}
-          >
-            {usersLoading ? "Memuat..." : "Muat ulang"}
-          </button>
+          <div className="managed-users-tools">
+            <input
+              ref={importFileInputRef}
+              className="visually-hidden"
+              type="file"
+              accept=".csv,text/csv"
+              aria-label="Pilih file CSV pengguna"
+              onChange={(event) => void handleImportFileChange(event)}
+            />
+            <button
+              type="button"
+              className="managed-users-refresh"
+              onClick={() => importFileInputRef.current?.click()}
+              disabled={importBusy || usersLoading}
+            >
+              Impor CSV
+            </button>
+            <button
+              type="button"
+              className="managed-users-refresh"
+              onClick={handleDownloadImportTemplate}
+            >
+              Template
+            </button>
+            <button
+              type="button"
+              className="managed-users-refresh"
+              onClick={handleExportUsers}
+              disabled={usersLoading || users.length === 0}
+            >
+              Ekspor CSV
+            </button>
+            <button
+              type="button"
+              className="managed-users-refresh"
+              onClick={() => setUsersRefreshKey((current) => current + 1)}
+              disabled={usersLoading || importBusy}
+            >
+              {usersLoading ? "Memuat..." : "Muat ulang"}
+            </button>
+          </div>
         </div>
         {usersError && <div className="login-message" role="alert">{usersError}</div>}
         {usersMessage && <div className="announcement-success" role="status">{usersMessage}</div>}
+        {importError && <div className="login-message user-import-errors" role="alert">{importError}</div>}
+        {importPreview && (
+          <section className="user-import-panel" aria-labelledby="user-import-title">
+            <div className="section-heading">
+              <div>
+                <h3 id="user-import-title">Pratinjau impor pengguna</h3>
+                <p>
+                  {importPreview.filter((row) => row.errors.length === 0).length} dari {importPreview.length} baris siap dibuat.
+                  Baris bermasalah akan dilewati.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="managed-users-refresh"
+                onClick={() => {
+                  setImportPreview(null);
+                  setImportPassword("");
+                  setImportError("");
+                }}
+                disabled={importBusy}
+              >
+                Batal
+              </button>
+            </div>
+            <div className="user-import-preview">
+              {importPreview.map((row) => (
+                <article
+                  className={`user-import-row ${row.errors.length > 0 ? "has-errors" : ""}`}
+                  key={row.rowNumber}
+                >
+                  <div>
+                    <strong>Baris {row.rowNumber} · {row.full_name || "Nama belum diisi"}</strong>
+                    <span>{row.email || "Email belum diisi"} · {row.resolvedRole ? roleLabels[row.resolvedRole] : row.role || "Peran belum diisi"}</span>
+                  </div>
+                  {row.errors.length > 0 && <p>{row.errors.join(" ")}</p>}
+                </article>
+              ))}
+            </div>
+            <form className="user-import-form" onSubmit={handleImportUsers}>
+              <label className="announcement-field">
+                <span>Password awal bersama</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={72}
+                  value={importPassword}
+                  onChange={(event) => setImportPassword(event.target.value)}
+                  placeholder="8–72 karakter"
+                  required
+                />
+                <small className="announcement-hint">Password yang sama dipakai untuk semua akun yang berhasil dibuat. Minta pengguna menggantinya setelah masuk.</small>
+              </label>
+              <div className="announcement-form-actions">
+                <button
+                  className="announcement-submit"
+                  type="submit"
+                  disabled={
+                    importBusy ||
+                    !supabase ||
+                    importPassword.length < 8 ||
+                    importPassword.length > 72 ||
+                    !importPreview.some((row) => row.errors.length === 0)
+                  }
+                >
+                  {importBusy
+                    ? "Mengimpor..."
+                    : `Impor ${importPreview.filter((row) => row.errors.length === 0).length} akun`}
+                </button>
+                <button
+                  className="announcement-cancel-edit"
+                  type="button"
+                  onClick={() => {
+                    setImportPreview(null);
+                    setImportPassword("");
+                    setImportError("");
+                  }}
+                  disabled={importBusy}
+                >
+                  Tutup
+                </button>
+              </div>
+            </form>
+          </section>
+        )}
         {usersLoading ? (
           <div className="loading-line">Memuat daftar pengguna...</div>
         ) : users.length === 0 && !usersError ? (

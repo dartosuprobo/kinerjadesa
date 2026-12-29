@@ -226,6 +226,8 @@ h1, h2, h3, p { margin-top: 0; }
 .user-manager-note { display: flex; align-items: center; gap: 7px; margin: 14px 0 0; color: #7d8d82; font-size: 9px; line-height: 1.5; }
 .user-manager-note svg { flex: 0 0 auto; color: #4b8060; }
 .managed-users-section { margin-top: 16px; }
+.managed-users-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.managed-users-tools .visually-hidden { display: none; }
 .managed-users-refresh { min-height: 32px; padding: 0 11px; border: 1px solid #dce9df; border-radius: 8px; color: #4c7659; background: #fff; font-size: 9px; font-weight: 700; }
 .managed-users-refresh:disabled { cursor: wait; opacity: .65; }
 .managed-users-list { display: grid; gap: 8px; }
@@ -247,6 +249,19 @@ h1, h2, h3, p { margin-top: 0; }
 .managed-user-actions button.danger:hover { background: #fff6f5; }
 .managed-user-edit-form { margin-top: 14px; padding: 16px; border: 1px solid #e8eee9; border-radius: 12px; background: #fbfdfb; }
 .managed-user-edit-form .section-heading { margin-bottom: 12px; }
+.user-import-panel { display: grid; gap: 12px; margin: 0 0 14px; padding: 14px; border: 1px solid #e2ebe4; border-radius: 10px; background: #fbfdfb; }
+.user-import-panel .section-heading { margin: 0; }
+.user-import-panel .section-heading h3 { margin: 0 0 4px; color: #35463b; font-size: 12px; }
+.user-import-panel .section-heading p { margin: 0; color: #89958d; font-size: 9px; }
+.user-import-preview { display: grid; gap: 6px; max-height: 220px; overflow: auto; }
+.user-import-row { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid #e8eee9; border-radius: 8px; background: #fff; }
+.user-import-row > div { display: grid; gap: 3px; }
+.user-import-row strong { color: #45584d; font-size: 9px; }
+.user-import-row span { color: #89958d; font-size: 8px; }
+.user-import-row p { margin: 2px 0 0; color: #a64e47; font-size: 8px; line-height: 1.5; }
+.user-import-errors { white-space: pre-wrap; }
+.user-import-form { display: grid; gap: 10px; }
+.user-import-form .announcement-hint { line-height: 1.5; }
 .announcement-history .announcement-item { align-items: flex-start; }
 .announcement-history .announcement-copy p { overflow: visible; text-overflow: initial; white-space: normal; line-height: 1.5; }
 .loading-line { font-size: 9px; color: #99a59d; padding-bottom: 8px; }
