@@ -58,6 +58,13 @@ button { cursor: pointer; }
 .breadcrumb strong { color: #394940; font-weight: 600; }
 .icon-button { position: relative; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: #77847c; }
 .icon-button:hover { color: var(--forest); background: #f3f7f4; }
+.topbar-actions { display: flex; align-items: center; gap: 13px; min-width: 0; }
+.topbar-account { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.topbar-account-avatar { width: 32px; height: 32px; display: grid; flex: 0 0 auto; place-items: center; border: 1px solid #e2ece4; border-radius: 50%; color: #477454; background: #eff6f0; font-size: 10px; font-weight: 700; }
+.topbar-account-copy { display: grid; min-width: 0; max-width: 190px; gap: 3px; }
+.topbar-account-copy strong, .topbar-account-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-account-copy strong { color: #35463b; font-size: 10px; font-weight: 700; }
+.topbar-account-copy small { color: #89958d; font-size: 9px; }
 .login-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 14px; border: 1px solid #d5e8da; border-radius: 10px; color: #fff; background: linear-gradient(135deg, #31805a, #246a49); box-shadow: 0 5px 13px #246a4926; font-size: 11px; font-weight: 700; transition: transform .18s ease, box-shadow .18s ease; }
 .login-button:hover { transform: translateY(-1px); box-shadow: 0 8px 18px #246a4933; }
 .login-button.logged-in { color: #48715a; border-color: #e1ebe3; background: #fff; box-shadow: none; }
@@ -701,6 +708,10 @@ h1, h2, h3, p { margin-top: 0; }
   .breadcrumb { gap: 5px; font-size: 9px; }
   .breadcrumb span { display: none; }
   .breadcrumb svg { display: none; }
+  .topbar-actions { gap: 7px; }
+  .topbar-account { gap: 6px; }
+  .topbar-account-avatar { width: 28px; height: 28px; font-size: 9px; }
+  .topbar-account-copy { max-width: 120px; }
   .login-button { min-height: 33px; gap: 5px; padding: 0 10px; border-radius: 9px; font-size: 10px; }
   .login-button svg { width: 14px; }
   .page-content { padding: 12px 13px 93px; }

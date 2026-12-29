@@ -657,6 +657,19 @@ function App() {
     }
   }
 
+  const accountFullName =
+    typeof authUser?.user_metadata?.full_name === "string"
+      ? authUser.user_metadata.full_name.trim()
+      : "";
+  const accountDisplayName = accountFullName || authUser?.email?.split("@")[0] || "Pengguna";
+  const accountInitials = accountDisplayName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part.charAt(0))
+    .join("")
+    .toLocaleUpperCase("id-ID");
+
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileMenuOpen ? "sidebar-open" : ""}`}>
@@ -729,10 +742,21 @@ function App() {
             </div>
           </div>
           {authUser ? (
-            <button className="login-button logged-in" onClick={handleLogout}>
-              <LogOut size={15} />
-              <span>Keluar</span>
-            </button>
+            <div className="topbar-actions">
+              <div className="topbar-account" aria-label="Identitas akun">
+                <span className="topbar-account-avatar" aria-hidden="true">{accountInitials}</span>
+                <span className="topbar-account-copy">
+                  <strong title={accountDisplayName}>{accountDisplayName}</strong>
+                  <small title={authRole ? roleLabels[authRole] : authUser.email}>
+                    {authRole ? roleLabels[authRole] : authUser.email || "Akun aktif"}
+                  </small>
+                </span>
+              </div>
+              <button className="login-button logged-in" onClick={handleLogout}>
+                <LogOut size={15} />
+                <span>Keluar</span>
+              </button>
+            </div>
           ) : (
             <button
               className="login-button"
