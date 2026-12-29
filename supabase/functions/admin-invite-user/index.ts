@@ -18,6 +18,35 @@ const subdistrictScopeRoles = new Set([
   "sekcam",
 ]);
 
+const villageApparatusRoles = new Set([
+  "kepala_desa",
+  "sekretaris_desa",
+  "kaur_keuangan",
+  "kaur_perencanaan",
+  "kaur_tata_usaha_dan_umum",
+  "kasi_pemerintahan",
+  "kasi_kesejahteraan",
+  "kasi_pelayanan",
+  "kepala_dusun",
+]);
+
+const validRoles = new Set([
+  "admin",
+  "superadmin",
+  ...villageApparatusRoles,
+  "bpd",
+  "pkk",
+  "rt",
+  "kasi_pemerintahan_kecamatan",
+  "kasi_pmd_kecamatan",
+  "kasi_kesra_kecamatan",
+  "kasi_pelayanan_umum_kecamatan",
+  "sekcam",
+  "camat",
+  "pendamping_apbdes",
+  "kasi_trantib_kecamatan",
+]);
+
 function isSubdistrictScopeRole(role: unknown): role is string {
   return typeof role === "string" && subdistrictScopeRoles.has(role);
 }
@@ -101,7 +130,7 @@ Deno.serve(async (request: Request) => {
     typeof input.scopeVillage === "string" ? input.scopeVillage.trim() : "";
   const scopeHamlet =
     typeof input.scopeHamlet === "string" ? input.scopeHamlet.trim() : "";
-  const role = input.role;
+  const role = typeof input.role === "string" ? input.role : "";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     return jsonResponse({ error: "Alamat email tidak valid." }, 400, headers);
   }
@@ -120,31 +149,7 @@ Deno.serve(async (request: Request) => {
   if (role === "kepala_dusun" && (!scopeHamlet || scopeHamlet.length > 100)) {
     return jsonResponse({ error: "Dusun wajib diisi untuk peran Kepala Dusun." }, 400, headers);
   }
-  if (
-    role !== "user" &&
-    role !== "admin" &&
-    role !== "superadmin" &&
-    role !== "kepala_desa" &&
-    role !== "sekretaris_desa" &&
-    role !== "kaur_keuangan" &&
-    role !== "kaur_perencanaan" &&
-    role !== "kaur_tata_usaha_dan_umum" &&
-    role !== "kasi_kesejahteraan" &&
-    role !== "kasi_pelayanan" &&
-    role !== "kepala_dusun" &&
-    role !== "bpd" &&
-    role !== "pkk" &&
-    role !== "rt" &&
-    role !== "kasi_pemerintahan_kecamatan" &&
-    role !== "kasi_pmd_kecamatan" &&
-    role !== "kasi_kesra_kecamatan" &&
-    role !== "kasi_pelayanan_umum_kecamatan" &&
-    role !== "sekcam" &&
-    role !== "camat" &&
-    role !== "pendamping_apbdes" &&
-    role !== "kasi_trantib_kecamatan" &&
-    role !== "aparatur"
-  ) {
+  if (!validRoles.has(role)) {
     return jsonResponse({ error: "Peran akun tidak valid." }, 400, headers);
   }
   if (
@@ -154,7 +159,7 @@ Deno.serve(async (request: Request) => {
     return jsonResponse({ error: "Pilih anggota BPD yang akan ditautkan ke akun ini." }, 400, headers);
   }
   if (
-    role === "aparatur" &&
+    villageApparatusRoles.has(role) &&
     (
       !aparaturMemberName ||
       aparaturMemberName.length > 150 ||
@@ -268,11 +273,11 @@ Deno.serve(async (request: Request) => {
       }
     }
 
-    if (role === "aparatur") {
+    if (villageApparatusRoles.has(role)) {
       const { data: assignedMember, error: assignmentLookupError } = await adminClient
         .from("user_roles")
         .select("user_id")
-        .eq("role", "aparatur")
+        .in("role", [...villageApparatusRoles])
         .eq("aparatur_member_name", aparaturMemberName)
         .eq("aparatur_member_village", aparaturMemberVillage)
         .maybeSingle();
@@ -312,8 +317,8 @@ Deno.serve(async (request: Request) => {
           role,
           bpd_member_name: role === "bpd" ? bpdMemberName : null,
           bpd_member_village: role === "bpd" ? bpdMemberVillage : null,
-          aparatur_member_name: role === "aparatur" ? aparaturMemberName : null,
-          aparatur_member_village: role === "aparatur" ? aparaturMemberVillage : null,
+          aparatur_member_name: villageApparatusRoles.has(role) ? aparaturMemberName : null,
+          aparatur_member_village: villageApparatusRoles.has(role) ? aparaturMemberVillage : null,
           scope_subdistrict: scopeSubdistrict,
           scope_village: isSubdistrictScopeRole(role) ? null : scopeVillage,
           scope_hamlet: role === "kepala_dusun" ? scopeHamlet : null,
@@ -334,7 +339,7 @@ Deno.serve(async (request: Request) => {
       if (updateRoleError.code === "23505") {
         return jsonResponse(
           {
-            error: role === "aparatur"
+            error: villageApparatusRoles.has(role)
               ? "Aparatur tersebut sudah ditautkan ke akun lain. Akun dibatalkan."
               : "Anggota BPD tersebut sudah ditautkan ke akun lain. Akun dibatalkan.",
           },

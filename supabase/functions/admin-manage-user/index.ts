@@ -19,7 +19,6 @@ const subdistrictScopeRoles = new Set([
 ]);
 
 const validRoles = new Set([
-  "user",
   "admin",
   "superadmin",
   "kepala_desa",
@@ -27,6 +26,7 @@ const validRoles = new Set([
   "kaur_keuangan",
   "kaur_perencanaan",
   "kaur_tata_usaha_dan_umum",
+  "kasi_pemerintahan",
   "kasi_kesejahteraan",
   "kasi_pelayanan",
   "kepala_dusun",
@@ -41,7 +41,18 @@ const validRoles = new Set([
   "camat",
   "pendamping_apbdes",
   "kasi_trantib_kecamatan",
-  "aparatur",
+]);
+
+const villageApparatusRoles = new Set([
+  "kepala_desa",
+  "sekretaris_desa",
+  "kaur_keuangan",
+  "kaur_perencanaan",
+  "kaur_tata_usaha_dan_umum",
+  "kasi_pemerintahan",
+  "kasi_kesejahteraan",
+  "kasi_pelayanan",
+  "kepala_dusun",
 ]);
 
 function getCorsHeaders(origin: string | null): Record<string, string> | null {
@@ -219,7 +230,7 @@ Deno.serve(async (request: Request) => {
     if (role === "bpd" && (!bpdMemberName || !bpdMemberVillage)) {
       return jsonResponse({ error: "Pilih anggota BPD yang akan ditautkan ke akun ini." }, 400, headers);
     }
-    if (role === "aparatur" && (!aparaturMemberName || !aparaturMemberVillage)) {
+    if (villageApparatusRoles.has(role) && (!aparaturMemberName || !aparaturMemberVillage)) {
       return jsonResponse({ error: "Pilih aparatur yang akan ditautkan ke akun ini." }, 400, headers);
     }
 
@@ -254,19 +265,21 @@ Deno.serve(async (request: Request) => {
       }
     }
 
-    if (role === "bpd" || role === "aparatur") {
+    if (role === "bpd" || villageApparatusRoles.has(role)) {
       const column = role === "bpd" ? "bpd_member_name" : "aparatur_member_name";
       const villageColumn = role === "bpd" ? "bpd_member_village" : "aparatur_member_village";
       const memberName = role === "bpd" ? bpdMemberName : aparaturMemberName;
       const memberVillage = role === "bpd" ? bpdMemberVillage : aparaturMemberVillage;
-      const { data: assignedMember, error: assignmentError } = await adminClient
+      let assignmentQuery = adminClient
         .from("user_roles")
         .select("user_id")
-        .eq("role", role)
         .eq(column, memberName)
         .eq(villageColumn, memberVillage)
-        .neq("user_id", userId)
-        .maybeSingle();
+        .neq("user_id", userId);
+      assignmentQuery = role === "bpd"
+        ? assignmentQuery.eq("role", "bpd")
+        : assignmentQuery.in("role", [...villageApparatusRoles]);
+      const { data: assignedMember, error: assignmentError } = await assignmentQuery.maybeSingle();
       if (assignmentError) {
         console.error("Unable to verify member assignment:", assignmentError);
         return jsonResponse({ error: "Penautan anggota tidak dapat diverifikasi." }, 500, headers);
@@ -303,8 +316,8 @@ Deno.serve(async (request: Request) => {
         role,
         bpd_member_name: role === "bpd" ? bpdMemberName : null,
         bpd_member_village: role === "bpd" ? bpdMemberVillage : null,
-        aparatur_member_name: role === "aparatur" ? aparaturMemberName : null,
-        aparatur_member_village: role === "aparatur" ? aparaturMemberVillage : null,
+        aparatur_member_name: villageApparatusRoles.has(role) ? aparaturMemberName : null,
+        aparatur_member_village: villageApparatusRoles.has(role) ? aparaturMemberVillage : null,
         scope_subdistrict: scopeSubdistrict,
         scope_village: isSubdistrictScopeRole(role) ? null : scopeVillage,
         scope_hamlet: role === "kepala_dusun" ? scopeHamlet : null,

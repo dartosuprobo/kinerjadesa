@@ -2,9 +2,8 @@ create extension if not exists pgcrypto;
 
 create table if not exists public.user_roles (
   user_id uuid primary key references auth.users(id) on delete cascade,
-  role text not null default 'user'
+  role text
     check (role in (
-      'user',
       'admin',
       'superadmin',
       'kepala_desa',
@@ -12,6 +11,7 @@ create table if not exists public.user_roles (
       'kaur_keuangan',
       'kaur_perencanaan',
       'kaur_tata_usaha_dan_umum',
+      'kasi_pemerintahan',
       'kasi_kesejahteraan',
       'kasi_pelayanan',
       'kepala_dusun',
@@ -25,8 +25,7 @@ create table if not exists public.user_roles (
       'sekcam',
       'camat',
       'pendamping_apbdes',
-      'kasi_trantib_kecamatan',
-      'aparatur'
+      'kasi_trantib_kecamatan'
     )),
   created_at timestamptz not null default now()
 );
@@ -57,7 +56,6 @@ create table if not exists public.posyandu_records (
 create table if not exists public.role_permissions (
   role text not null
     check (role in (
-      'user',
       'admin',
       'superadmin',
       'kepala_desa',
@@ -65,6 +63,7 @@ create table if not exists public.role_permissions (
       'kaur_keuangan',
       'kaur_perencanaan',
       'kaur_tata_usaha_dan_umum',
+      'kasi_pemerintahan',
       'kasi_kesejahteraan',
       'kasi_pelayanan',
       'kepala_dusun',
@@ -78,8 +77,7 @@ create table if not exists public.role_permissions (
       'sekcam',
       'camat',
       'pendamping_apbdes',
-      'kasi_trantib_kecamatan',
-      'aparatur'
+      'kasi_trantib_kecamatan'
     )),
   module text not null
     check (module in (
@@ -101,11 +99,41 @@ create table if not exists public.role_permissions (
   primary key (role, module)
 );
 
+alter table public.role_permissions
+  drop constraint if exists role_permissions_role_check;
+delete from public.role_permissions
+where role in ('user', 'aparatur');
+alter table public.role_permissions
+  add constraint role_permissions_role_check
+  check (role in (
+    'admin',
+    'superadmin',
+    'kepala_desa',
+    'sekretaris_desa',
+    'kaur_keuangan',
+    'kaur_perencanaan',
+    'kaur_tata_usaha_dan_umum',
+    'kasi_pemerintahan',
+    'kasi_kesejahteraan',
+    'kasi_pelayanan',
+    'kepala_dusun',
+    'bpd',
+    'pkk',
+    'rt',
+    'kasi_pemerintahan_kecamatan',
+    'kasi_pmd_kecamatan',
+    'kasi_kesra_kecamatan',
+    'kasi_pelayanan_umum_kecamatan',
+    'sekcam',
+    'camat',
+    'pendamping_apbdes',
+    'kasi_trantib_kecamatan'
+  ));
+
 insert into public.role_permissions (role, module, enabled)
 select role_value, module_value, true
 from (
   values
-    ('user'),
     ('admin'),
     ('superadmin'),
     ('kepala_desa'),
@@ -113,6 +141,7 @@ from (
     ('kaur_keuangan'),
     ('kaur_perencanaan'),
     ('kaur_tata_usaha_dan_umum'),
+    ('kasi_pemerintahan'),
     ('kasi_kesejahteraan'),
     ('kasi_pelayanan'),
     ('kepala_dusun'),
@@ -126,8 +155,7 @@ from (
     ('sekcam'),
     ('camat'),
     ('pendamping_apbdes'),
-    ('kasi_trantib_kecamatan'),
-    ('aparatur')
+    ('kasi_trantib_kecamatan')
 ) as roles(role_value)
 cross join (
   values
@@ -721,9 +749,21 @@ alter table public.user_roles
 alter table public.user_roles
   drop constraint if exists user_roles_role_check;
 alter table public.user_roles
+  drop constraint if exists user_roles_aparatur_member_check;
+update public.user_roles
+set role = null,
+  aparatur_member_name = null,
+  aparatur_member_village = null,
+  scope_subdistrict = null,
+  scope_village = null,
+  scope_hamlet = null
+where role in ('user', 'aparatur');
+alter table public.user_roles
+  alter column role drop default,
+  alter column role drop not null;
+alter table public.user_roles
   add constraint user_roles_role_check
   check (role in (
-    'user',
     'admin',
     'superadmin',
     'kepala_desa',
@@ -731,6 +771,7 @@ alter table public.user_roles
     'kaur_keuangan',
     'kaur_perencanaan',
     'kaur_tata_usaha_dan_umum',
+    'kasi_pemerintahan',
     'kasi_kesejahteraan',
     'kasi_pelayanan',
     'kepala_dusun',
@@ -744,8 +785,7 @@ alter table public.user_roles
     'sekcam',
     'camat',
     'pendamping_apbdes',
-    'kasi_trantib_kecamatan',
-    'aparatur'
+    'kasi_trantib_kecamatan'
   ));
 alter table public.user_roles
   drop constraint if exists user_roles_bpd_member_check;
@@ -755,19 +795,52 @@ alter table public.user_roles
     (role = 'bpd'
       and nullif(pg_catalog.btrim(bpd_member_name), '') is not null
       and nullif(pg_catalog.btrim(bpd_member_village), '') is not null)
-    or (role <> 'bpd'
+    or (role is distinct from 'bpd'
       and bpd_member_name is null
       and bpd_member_village is null)
   );
 alter table public.user_roles
-  drop constraint if exists user_roles_aparatur_member_check;
+  drop constraint if exists user_roles_village_apparatus_member_check;
 alter table public.user_roles
-  add constraint user_roles_aparatur_member_check
+  add constraint user_roles_village_apparatus_member_check
   check (
-    (role = 'aparatur'
-      and nullif(pg_catalog.btrim(aparatur_member_name), '') is not null
-      and nullif(pg_catalog.btrim(aparatur_member_village), '') is not null)
-    or (role <> 'aparatur'
+    (
+      role is not null
+      and role in (
+        'kepala_desa',
+        'sekretaris_desa',
+        'kaur_keuangan',
+        'kaur_perencanaan',
+        'kaur_tata_usaha_dan_umum',
+        'kasi_pemerintahan',
+        'kasi_kesejahteraan',
+        'kasi_pelayanan',
+        'kepala_dusun'
+      )
+      and (
+        (aparatur_member_name is null and aparatur_member_village is null)
+        or (
+          nullif(pg_catalog.btrim(aparatur_member_name), '') is not null
+          and nullif(pg_catalog.btrim(aparatur_member_village), '') is not null
+        )
+      )
+    )
+    or (
+      role is null
+      and aparatur_member_name is null
+      and aparatur_member_village is null
+    )
+    or (role not in (
+      'kepala_desa',
+      'sekretaris_desa',
+      'kaur_keuangan',
+      'kaur_perencanaan',
+      'kaur_tata_usaha_dan_umum',
+      'kasi_pemerintahan',
+      'kasi_kesejahteraan',
+      'kasi_pelayanan',
+      'kepala_dusun'
+    ) and role is not null
       and aparatur_member_name is null
       and aparatur_member_village is null)
   );
@@ -1080,9 +1153,20 @@ create unique index if not exists user_roles_bpd_member_assignment_key
   where role = 'bpd';
 create index if not exists aparatur_activities_date_created_idx
   on public.aparatur_activities (activity_date desc, created_at desc);
-create unique index if not exists user_roles_aparatur_member_assignment_key
+drop index if exists public.user_roles_aparatur_member_assignment_key;
+create unique index if not exists user_roles_village_apparatus_member_assignment_key
   on public.user_roles (aparatur_member_name, aparatur_member_village)
-  where role = 'aparatur';
+  where role in (
+    'kepala_desa',
+    'sekretaris_desa',
+    'kaur_keuangan',
+    'kaur_perencanaan',
+    'kaur_tata_usaha_dan_umum',
+    'kasi_pemerintahan',
+    'kasi_kesejahteraan',
+    'kasi_pelayanan',
+    'kepala_dusun'
+  ) and aparatur_member_name is not null;
 
 alter table public.subdistricts enable row level security;
 alter table public.villages enable row level security;
@@ -1141,6 +1225,34 @@ $$;
 
 revoke all on function public.is_superadmin() from public, anon, authenticated;
 grant execute on function public.is_superadmin() to authenticated;
+
+create or replace function public.is_village_apparatus()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.user_roles as user_role
+    where user_role.user_id = (select auth.uid())
+      and user_role.role in (
+        'kepala_desa',
+        'sekretaris_desa',
+        'kaur_keuangan',
+        'kaur_perencanaan',
+        'kaur_tata_usaha_dan_umum',
+        'kasi_pemerintahan',
+        'kasi_kesejahteraan',
+        'kasi_pelayanan',
+        'kepala_dusun'
+      )
+  );
+$$;
+
+revoke all on function public.is_village_apparatus() from public, anon, authenticated;
+grant execute on function public.is_village_apparatus() to authenticated;
 
 drop policy if exists "Public can read Tuban subdistricts" on public.subdistricts;
 drop policy if exists "Public can read Tuban villages" on public.villages;
@@ -1242,12 +1354,7 @@ create policy "Users can read their own attendance"
   on public.attendance_records for select to authenticated
   using (
     user_id = (select auth.uid())
-    and exists (
-      select 1
-      from public.user_roles as member_role
-      where member_role.user_id = (select auth.uid())
-        and member_role.role = 'aparatur'
-    )
+    and (select public.is_village_apparatus())
   );
 
 create or replace function public.assign_initial_user_role()
@@ -1263,7 +1370,7 @@ begin
     case
       when lower(coalesce(new.email, '')) = 'dartosuprobo@gmail.com'
         and new.email_confirmed_at is not null then 'superadmin'
-      else 'user'
+      else null
     end
   )
   on conflict (user_id) do update
@@ -1333,6 +1440,7 @@ as $$
   join auth.users as auth_user
     on auth_user.id = user_role.user_id
   where (select public.is_assignment_creator())
+    and user_role.role is not null
   order by display_name, auth_user.email;
 $$;
 
@@ -1514,11 +1622,11 @@ create policy "Aparatur members can submit activities"
   on public.aparatur_activities for insert to authenticated
   with check (
     submitted_by = (select auth.uid())
+    and (select public.is_village_apparatus())
     and exists (
       select 1
       from public.user_roles as member_role
       where member_role.user_id = (select auth.uid())
-        and member_role.role = 'aparatur'
         and member_role.aparatur_member_name = aparatur_activities.member_name
         and member_role.aparatur_member_village = aparatur_activities.village
     )
@@ -1959,24 +2067,14 @@ create policy "Aparatur members can upload their own activity documents"
   with check (
     bucket_id = 'aparatur-activity-documents'
     and (storage.foldername(name))[1] = (select auth.uid())::text
-    and exists (
-      select 1
-      from public.user_roles as member_role
-      where member_role.user_id = (select auth.uid())
-        and member_role.role = 'aparatur'
-    )
+    and (select public.is_village_apparatus())
   );
 create policy "Aparatur members can delete their own activity documents"
   on storage.objects for delete to authenticated
   using (
     bucket_id = 'aparatur-activity-documents'
     and (storage.foldername(name))[1] = (select auth.uid())::text
-    and exists (
-      select 1
-      from public.user_roles as member_role
-      where member_role.user_id = (select auth.uid())
-        and member_role.role = 'aparatur'
-    )
+    and (select public.is_village_apparatus())
   );
 
 drop function if exists public.record_attendance(text);
@@ -2001,19 +2099,14 @@ begin
   if p_action is null or p_action not in ('check_in', 'check_out') then
     raise exception using errcode = '22023', message = 'Jenis absensi tidak valid.';
   end if;
-  if not exists (
-    select 1
-    from public.user_roles as member_role
-    where member_role.user_id = v_user_id
-      and member_role.role = 'aparatur'
-  ) then
-    raise exception using errcode = '42501', message = 'Absensi hanya tersedia untuk akun aparatur.';
+  if not (select public.is_village_apparatus()) then
+    raise exception using errcode = '42501', message = 'Absensi hanya tersedia untuk perangkat desa.';
   end if;
 
   if p_action = 'check_in' then
     select * into v_record
-    from public.attendance_records
-    where user_id = v_user_id and work_date = v_work_date
+    from public.attendance_records as attendance
+    where attendance.user_id = v_user_id and attendance.work_date = v_work_date
     for update;
     if found then
       raise exception using errcode = 'P0001', message = 'Check-in hari ini sudah tercatat.';
@@ -2059,8 +2152,24 @@ security definer
 set search_path = ''
 as $$
   select *
-  from public.attendance_records
+  from public.attendance_records as attendance
   where (select public.is_announcement_editor())
+    and exists (
+      select 1
+      from public.user_roles as member_role
+      where member_role.user_id = attendance.user_id
+        and member_role.role in (
+          'kepala_desa',
+          'sekretaris_desa',
+          'kaur_keuangan',
+          'kaur_perencanaan',
+          'kaur_tata_usaha_dan_umum',
+          'kasi_pemerintahan',
+          'kasi_kesejahteraan',
+          'kasi_pelayanan',
+          'kepala_dusun'
+        )
+    )
   order by work_date desc, check_in desc;
 $$;
 

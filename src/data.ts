@@ -15,7 +15,6 @@ export type Announcement = {
 };
 
 export type UserRole =
-  | "user"
   | "admin"
   | "superadmin"
   | "kepala_desa"
@@ -23,6 +22,7 @@ export type UserRole =
   | "kaur_keuangan"
   | "kaur_perencanaan"
   | "kaur_tata_usaha_dan_umum"
+  | "kasi_pemerintahan"
   | "kasi_kesejahteraan"
   | "kasi_pelayanan"
   | "kepala_dusun"
@@ -36,8 +36,27 @@ export type UserRole =
   | "sekcam"
   | "camat"
   | "pendamping_apbdes"
-  | "kasi_trantib_kecamatan"
-  | "aparatur";
+  | "kasi_trantib_kecamatan";
+
+export const villageApparatusRoles = [
+  "kepala_desa",
+  "sekretaris_desa",
+  "kaur_keuangan",
+  "kaur_perencanaan",
+  "kaur_tata_usaha_dan_umum",
+  "kasi_pemerintahan",
+  "kasi_kesejahteraan",
+  "kasi_pelayanan",
+  "kepala_dusun",
+] as const satisfies readonly UserRole[];
+
+const villageApparatusRoleSet: ReadonlySet<string> = new Set(villageApparatusRoles);
+
+export function isVillageApparatusRole(
+  role: string | null | undefined,
+): role is (typeof villageApparatusRoles)[number] {
+  return typeof role === "string" && villageApparatusRoleSet.has(role);
+}
 
 export type AssignmentStatus =
   | "pending"
@@ -55,7 +74,7 @@ export type AssignableUser = {
 
 export type ManagedUser = {
   user_id: string;
-  role: UserRole;
+  role: UserRole | null;
   display_name: string;
   email: string;
   is_active: boolean;
@@ -469,7 +488,7 @@ function createStorageObjectId() {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export async function fetchUserRole(userId: string): Promise<UserRole> {
+export async function fetchUserRole(userId: string): Promise<UserRole | null> {
   if (!supabase) {
     throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
   }
@@ -489,6 +508,7 @@ export async function fetchUserRole(userId: string): Promise<UserRole> {
     data?.role === "kaur_keuangan" ||
     data?.role === "kaur_perencanaan" ||
     data?.role === "kaur_tata_usaha_dan_umum" ||
+    data?.role === "kasi_pemerintahan" ||
     data?.role === "kasi_kesejahteraan" ||
     data?.role === "kasi_pelayanan" ||
     data?.role === "kepala_dusun" ||
@@ -502,13 +522,12 @@ export async function fetchUserRole(userId: string): Promise<UserRole> {
     data?.role === "sekcam" ||
     data?.role === "camat" ||
     data?.role === "pendamping_apbdes" ||
-    data?.role === "kasi_trantib_kecamatan" ||
-    data?.role === "aparatur"
+    data?.role === "kasi_trantib_kecamatan"
   ) {
     return data.role;
   }
 
-  return "user";
+  return null;
 }
 
 export async function fetchRolePermissions(
@@ -939,7 +958,7 @@ export async function fetchAparaturMemberProfile(): Promise<AparaturMemberProfil
 
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;
-  if (!userData.user) throw new Error("Silakan masuk dengan akun aparatur.");
+  if (!userData.user) throw new Error("Silakan masuk dengan akun perangkat desa.");
 
   const { data, error } = await supabase
     .from("user_roles")
@@ -948,11 +967,11 @@ export async function fetchAparaturMemberProfile(): Promise<AparaturMemberProfil
     .maybeSingle();
   if (error) throw error;
   if (
-    data?.role !== "aparatur" ||
+    !isVillageApparatusRole(data?.role) ||
     typeof data.aparatur_member_name !== "string" ||
     typeof data.aparatur_member_village !== "string"
   ) {
-    throw new Error("Akun ini belum ditautkan ke aparatur.");
+    throw new Error("Akun ini belum ditautkan ke data perangkat desa.");
   }
 
   return {
@@ -1595,7 +1614,7 @@ export async function uploadAparaturActivityDocument(file: File): Promise<string
 
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;
-  if (!userData.user) throw new Error("Silakan masuk dengan akun aparatur.");
+  if (!userData.user) throw new Error("Silakan masuk dengan akun perangkat desa.");
 
   const path = `${userData.user.id}/${createStorageObjectId()}.${extension}`;
   const { error } = await supabase.storage
@@ -1635,7 +1654,7 @@ export async function createAparaturActivity(
 
   const { data: userData, error: userError } = await supabase.auth.getUser();
   if (userError) throw userError;
-  if (!userData.user) throw new Error("Silakan masuk dengan akun aparatur.");
+  if (!userData.user) throw new Error("Silakan masuk dengan akun perangkat desa.");
 
   const { error } = await supabase
     .from("aparatur_activities")

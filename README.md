@@ -20,7 +20,7 @@ Dashboard hanya membaca data dari Supabase. Kredensial Supabase harus tersedia d
 
 Jalankan `supabase/schema.sql`, lalu `supabase/seed_tuban.sql` di SQL Editor. Seed idempoten tersebut memuat 20 kecamatan dan 328 desa/kelurahan berdasarkan data wilayah.id yang diperbarui 2025-07-04.
 
-Dashboard membaca data dari tabel `announcements`, `village_news`, `umkm_products`, dan `poskamling_shifts`. Untuk menyiapkan hak akses, fitur pengumuman, berita, serta katalog dan pengelolaan UMKM pada proyek yang sudah berjalan, jalankan ulang `supabase/schema.sql` di SQL Editor. Akun `dartosuprobo@gmail.com` akan menjadi superadmin setelah alamat emailnya terverifikasi. Akun baru mendapat role `user`.
+Dashboard membaca data dari tabel `announcements`, `village_news`, `umkm_products`, dan `poskamling_shifts`. Untuk menyiapkan hak akses, fitur pengumuman, berita, serta katalog dan pengelolaan UMKM pada proyek yang sudah berjalan, jalankan ulang `supabase/schema.sql` di SQL Editor. Akun `dartosuprobo@gmail.com` akan menjadi superadmin setelah alamat emailnya terverifikasi. Akun baru tidak memiliki role sampai superadmin menetapkan peran melalui menu **Pengguna**.
 
 Untuk memberi role admin kepada akun lain, jalankan perintah berikut di SQL Editor setelah akun tersebut terdaftar dan emailnya terverifikasi, lalu ganti alamat emailnya:
 
@@ -41,7 +41,7 @@ Fitur UMKM mencakup katalog produk dan detail nama usaha, kategori, harga, deskr
 
 Superadmin dapat menambahkan pengguna baru langsung melalui menu **Pengguna** dan memilih role akun. Akun dibuat oleh Supabase Edge Function `admin-invite-user` dengan kata sandi awal, email dikonfirmasi otomatis, dan role ditetapkan di server. Service-role key hanya digunakan di lingkungan Edge Function, tidak pernah di aplikasi browser. Deploy ulang fungsi setelah perubahan ini dengan `supabase functions deploy admin-invite-user`. Origin lokal dan `https://kinerjadesa.vercel.app` diizinkan secara default; untuk domain lain, atur secret `APP_ALLOWED_ORIGINS` sebagai daftar origin dipisahkan koma.
 
-Input Absensi hanya tersedia untuk akun aparatur. Check-in/check-out dan waktunya dicatat oleh fungsi Supabase tanpa meminta atau menyimpan koordinat maupun data lokasi; aparatur hanya dapat membaca riwayat miliknya sendiri, sedangkan admin/superadmin dapat melihat riwayat waktu aparatur. Jalankan ulang `supabase/schema.sql` untuk menerapkan pembatasan role dan menghapus kolom koordinat absensi lama.
+Input Absensi tersedia untuk role Kepala Desa, Sekretaris Desa, Kaur Keuangan, Kaur Perencanaan, Kaur Tata Usaha dan Umum, Kasi Pemerintahan, Kasi Kesejahteraan, Kasi Pelayanan, dan Kepala Dusun. Check-in/check-out hanya mencatat waktu tanpa meminta atau menyimpan data lokasi; setiap aparatur hanya dapat membaca riwayatnya sendiri, sedangkan admin/superadmin dapat melihat riwayat waktu seluruh aparatur. Jalankan ulang `supabase/schema.sql` untuk menerapkan role, membatalkan penetapan role Pengguna/Aparatur lama tanpa menghapus akun, dan menghapus kolom koordinat absensi lama.
 
 Navigasi bawah pada tampilan mobile mengarahkan Layanan ke Absensi, Informasi ke Pengumuman, dan Profil ke akun pengguna. Halaman Profil menampilkan nama/email akun yang login serta menyediakan form ganti kata sandi.
 
@@ -51,7 +51,7 @@ Fitur BPD menyediakan direktori anggota BPD Kecamatan Senori dengan pencarian na
 
 Superadmin dapat menambahkan akun dengan peran **Anggota BPD** dan menautkannya ke satu anggota pada direktori. Anggota BPD dapat mengirim nama kegiatan, tanggal, uraian, dan dokumentasi PDF/JPG/PNG/WebP maksimal 5 MB. Laporan dan dokumentasi privat hanya dapat dibaca admin/superadmin. Fitur ini memerlukan menjalankan ulang `supabase/schema.sql` dan deploy ulang Edge Function `admin-invite-user`.
 
-Superadmin juga dapat menambahkan akun dengan peran **Aparatur** dan menautkannya ke satu aparatur pada direktori. Aparatur dapat mengirim kegiatan kinerja dengan tanggal, uraian, dan dokumentasi PDF/JPG/PNG/WebP maksimal 5 MB. Laporan dan dokumentasi aparatur hanya dapat dibaca admin/superadmin.
+Superadmin dapat menambahkan akun dengan salah satu role perangkat desa dan menautkannya ke satu aparatur pada direktori. Akun dengan role perangkat desa dapat mengirim kegiatan kinerja dengan tanggal, uraian, dan dokumentasi PDF/JPG/PNG/WebP maksimal 5 MB. Laporan dan dokumentasi aparatur hanya dapat dibaca admin/superadmin. Deploy ulang Edge Functions setelah perubahan role dengan `supabase functions deploy admin-invite-user` dan `supabase functions deploy admin-manage-user`.
 
 Fitur Poskamling menyediakan jadwal piket ronda malam yang dapat dibaca publik. Admin dan superadmin dapat menambah, mengubah, dan menghapus jadwal berdasarkan tanggal, jam, wilayah, serta nama petugas. Jalankan ulang `supabase/schema.sql` agar hak tulis jadwal tersedia.
 

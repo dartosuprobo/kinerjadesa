@@ -109,6 +109,7 @@ import {
   reviewAssignment,
   updateUmkmProduct,
   updateVillageNews,
+  isVillageApparatusRole,
   type Announcement,
   type AttendanceAction,
   type AttendanceRecord,
@@ -408,7 +409,6 @@ function getErrorMessage(error: unknown) {
 
 function isUserRole(value: string): value is UserRole {
   return (
-    value === "user" ||
     value === "admin" ||
     value === "superadmin" ||
     value === "kepala_desa" ||
@@ -416,6 +416,7 @@ function isUserRole(value: string): value is UserRole {
     value === "kaur_keuangan" ||
     value === "kaur_perencanaan" ||
     value === "kaur_tata_usaha_dan_umum" ||
+    value === "kasi_pemerintahan" ||
     value === "kasi_kesejahteraan" ||
     value === "kasi_pelayanan" ||
     value === "kepala_dusun" ||
@@ -429,13 +430,11 @@ function isUserRole(value: string): value is UserRole {
     value === "sekcam" ||
     value === "camat" ||
     value === "pendamping_apbdes" ||
-    value === "kasi_trantib_kecamatan" ||
-    value === "aparatur"
+    value === "kasi_trantib_kecamatan"
   );
 }
 
 const roleLabels: Record<UserRole, string> = {
-  user: "Pengguna",
   admin: "Admin",
   superadmin: "Superadmin",
   kepala_desa: "Kepala Desa",
@@ -443,6 +442,7 @@ const roleLabels: Record<UserRole, string> = {
   kaur_keuangan: "Kaur Keuangan",
   kaur_perencanaan: "Kaur Perencanaan",
   kaur_tata_usaha_dan_umum: "Kaur Tata Usaha dan Umum",
+  kasi_pemerintahan: "Kasi Pemerintahan",
   kasi_kesejahteraan: "Kasi Kesejahteraan",
   kasi_pelayanan: "Kasi Pelayanan",
   kepala_dusun: "Kepala Dusun",
@@ -457,7 +457,6 @@ const roleLabels: Record<UserRole, string> = {
   camat: "Camat",
   pendamping_apbdes: "Pendamping APBDes",
   kasi_trantib_kecamatan: "Kasi Trantib Kecamatan",
-  aparatur: "Aparatur",
 };
 
 const roleOptions = Object.entries(roleLabels).map(([value, label]) => ({
@@ -476,8 +475,8 @@ const subdistrictScopeRoles: readonly UserRole[] = [
   "sekcam",
 ];
 
-function isSubdistrictScopeRole(role: UserRole) {
-  return subdistrictScopeRoles.includes(role);
+function isSubdistrictScopeRole(role: UserRole | null) {
+  return role !== null && subdistrictScopeRoles.includes(role);
 }
 
 function App() {
@@ -488,7 +487,7 @@ function App() {
   const [accessError, setAccessError] = useState("");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [authRole, setAuthRole] = useState<UserRole>("user");
+  const [authRole, setAuthRole] = useState<UserRole | null>(null);
   const [rolePermissions, setRolePermissions] = useState<Record<string, boolean>>({});
   const [loginOpen, setLoginOpen] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
@@ -538,7 +537,7 @@ function App() {
   useEffect(() => {
     let active = true;
     if (!authUser) {
-      setAuthRole("user");
+      setAuthRole(null);
       setRolePermissions({});
       setAccessError("");
       return () => {
@@ -546,11 +545,17 @@ function App() {
       };
     }
 
+    setAuthRole(null);
+    setRolePermissions({});
     fetchUserRole(authUser.id)
       .then(async (role) => {
         if (active) {
           setAuthRole(role);
           setAccessError("");
+        }
+        if (!role) {
+          if (active) setRolePermissions({});
+          return;
         }
         try {
           const permissions = await fetchRolePermissions(role);
@@ -573,7 +578,7 @@ function App() {
       })
       .catch((error: unknown) => {
         if (active) {
-          setAuthRole("user");
+          setAuthRole(null);
           setRolePermissions({});
           setAccessError(`Peran akun gagal dimuat: ${getErrorMessage(error)}`);
         }
@@ -587,7 +592,7 @@ function App() {
   function chooseModule(label: string) {
     if (
       label === "Absensi" &&
-      authRole !== "aparatur" &&
+      !isVillageApparatusRole(authRole) &&
       authRole !== "admin" &&
       authRole !== "superadmin"
     ) {
@@ -611,7 +616,7 @@ function App() {
     }
     if (label === "Absensi") {
       return (
-        (authRole === "aparatur" || authRole === "admin" || authRole === "superadmin") &&
+        (isVillageApparatusRole(authRole) || authRole === "admin" || authRole === "superadmin") &&
         rolePermissions[label] !== false
       );
     }
@@ -882,7 +887,7 @@ function App() {
           label === "Beranda" ||
           label === "Profil" ||
           (label === "Absensi"
-            ? (authRole === "aparatur" || authRole === "admin" || authRole === "superadmin") &&
+            ? (isVillageApparatusRole(authRole) || authRole === "admin" || authRole === "superadmin") &&
               rolePermissions[label] !== false
             : rolePermissions[label] !== false),
         ).map(({ label, icon: Icon }) => {
@@ -1131,7 +1136,7 @@ function AttendanceManager({
   onLogin,
 }: {
   user: { id: string; email?: string } | null;
-  authRole: UserRole;
+  authRole: UserRole | null;
   onLogin: () => void;
 }) {
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
@@ -1152,10 +1157,10 @@ function AttendanceManager({
     let active = true;
     setLoading(true);
     setMessage("");
-    const isAparatur = authRole === "aparatur";
+    const canRecordAttendance = isVillageApparatusRole(authRole);
     const isAdmin = authRole === "admin" || authRole === "superadmin";
     Promise.all([
-      isAparatur ? fetchAttendanceRecords() : Promise.resolve([]),
+      canRecordAttendance ? fetchAttendanceRecords() : Promise.resolve([]),
       isAdmin ? fetchAdminAttendanceRecords() : Promise.resolve([]),
     ])
       .then(([attendance, allAttendance]) => {
@@ -1179,7 +1184,7 @@ function AttendanceManager({
   }, [user?.id, authRole]);
 
   async function verifyAndRecord(action: AttendanceAction) {
-    if (!supabase || authRole !== "aparatur") return;
+    if (!supabase || !isVillageApparatusRole(authRole)) return;
     setBusy(true);
     setMessage("");
     try {
@@ -1223,12 +1228,12 @@ function AttendanceManager({
         <section className="attendance-panel attendance-login-panel">
           <span className="attendance-icon"><ShieldCheck size={23} /></span>
           <h2>Masuk untuk melakukan absensi</h2>
-          <p>Hanya akun aparatur yang dapat mencatat kehadiran.</p>
+          <p>Hanya role perangkat desa yang dapat mencatat kehadiran.</p>
           <button className="attendance-primary-button" onClick={onLogin}>
             Masuk <ArrowRight size={15} />
           </button>
         </section>
-      ) : authRole === "aparatur" ? (
+      ) : isVillageApparatusRole(authRole) ? (
         <>
           <div className="attendance-main-grid">
             <section className="attendance-panel attendance-today-panel">
@@ -1257,7 +1262,7 @@ function AttendanceManager({
                 <span className="attendance-icon"><ShieldCheck size={22} /></span>
                 <div>
                   <h2>Konfirmasi kehadiran</h2>
-                  <p>Catat kehadiran menggunakan akun aparatur.</p>
+                  <p>Catat kehadiran menggunakan akun dengan role perangkat desa.</p>
                 </div>
               </div>
               <p className="attendance-privacy-note">
@@ -2067,7 +2072,7 @@ function RoleAccessSettings({
   onBack: () => void;
 }) {
   const [permissions, setPermissions] = useState<RolePermission[]>([]);
-  const [selectedRole, setSelectedRole] = useState<UserRole>("user");
+  const [selectedRole, setSelectedRole] = useState<UserRole>("kepala_desa");
   const [loading, setLoading] = useState(true);
   const [savingModule, setSavingModule] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
@@ -2219,7 +2224,7 @@ function UserManagement({
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
-  const [inviteRole, setInviteRole] = useState<UserRole>("user");
+  const [inviteRole, setInviteRole] = useState<UserRole>("kepala_desa");
   const [scopeSubdistrict, setScopeSubdistrict] = useState("");
   const [scopeVillage, setScopeVillage] = useState("");
   const [users, setUsers] = useState<ManagedUser[]>([]);
@@ -2229,7 +2234,7 @@ function UserManagement({
   const [usersRefreshKey, setUsersRefreshKey] = useState(0);
   const [editingUser, setEditingUser] = useState<ManagedUser | null>(null);
   const [editSaving, setEditSaving] = useState(false);
-  const [editRole, setEditRole] = useState<UserRole>("user");
+  const [editRole, setEditRole] = useState<UserRole | null>(null);
   const [editScopeSubdistrict, setEditScopeSubdistrict] = useState("");
   const [editScopeVillage, setEditScopeVillage] = useState("");
   const [editBpdMemberIndex, setEditBpdMemberIndex] = useState("");
@@ -2278,7 +2283,7 @@ function UserManagement({
     const fullName = String(formData.get("full_name") ?? "").trim();
     const password = String(formData.get("password") ?? "");
     const passwordConfirmation = String(formData.get("password_confirmation") ?? "");
-    const roleValue = String(formData.get("role") ?? "user");
+    const roleValue = String(formData.get("role") ?? "");
     if (!isUserRole(roleValue)) {
       setErrorMessage("Peran akun tidak valid.");
       return;
@@ -2322,7 +2327,7 @@ function UserManagement({
       }
       bpdMember = bpdRecords[memberIndex];
     }
-    if (role === "aparatur") {
+    if (isVillageApparatusRole(role)) {
       const memberIndexValue = String(formData.get("aparatur_member_index") ?? "");
       const memberIndex = Number(memberIndexValue);
       if (
@@ -2365,7 +2370,7 @@ function UserManagement({
 
       setSuccessMessage(response.message);
       form.reset();
-      setInviteRole("user");
+      setInviteRole("kepala_desa");
       setScopeSubdistrict("");
       setScopeVillage("");
       setUsersRefreshKey((current) => current + 1);
@@ -2432,14 +2437,14 @@ function UserManagement({
     }
 
     const bpdMember = role === "bpd" ? bpdRecords[Number(editBpdMemberIndex)] : null;
-    const aparaturMember = role === "aparatur"
+    const aparaturMember = isVillageApparatusRole(role)
       ? aparaturRecords[Number(editAparaturMemberIndex)]
       : null;
     if (role === "bpd" && !bpdMember) {
       setUsersError("Pilih anggota BPD yang akan ditautkan ke akun ini.");
       return;
     }
-    if (role === "aparatur" && !aparaturMember) {
+    if (isVillageApparatusRole(role) && !aparaturMember) {
       setUsersError("Pilih aparatur yang akan ditautkan ke akun ini.");
       return;
     }
@@ -2647,7 +2652,7 @@ function UserManagement({
               <small className="announcement-hint">Akun ini akan tertaut ke satu anggota BPD.</small>
             </label>
           )}
-          {inviteRole === "aparatur" && (
+          {isVillageApparatusRole(inviteRole) && (
             <label className="announcement-field">
               <span>Aparatur</span>
               <select name="aparatur_member_index" defaultValue="" required>
@@ -2704,7 +2709,9 @@ function UserManagement({
                     <span>{user.email}</span>
                   </div>
                 </div>
-                <span className="managed-user-role">{roleLabels[user.role] ?? user.role}</span>
+                <span className="managed-user-role">
+                  {user.role ? roleLabels[user.role] : "Belum memiliki role"}
+                </span>
                 <span className={`managed-user-status ${user.is_active ? "is-active" : "is-inactive"}`}>
                   {user.is_active ? "Aktif" : "Nonaktif"}
                 </span>
@@ -2763,7 +2770,7 @@ function UserManagement({
               <span>Peran akun</span>
               <select
                 name="edit_role"
-                value={editRole}
+                value={editRole ?? ""}
                 onChange={(event) => {
                   if (isUserRole(event.target.value)) {
                     setEditRole(event.target.value);
@@ -2771,6 +2778,7 @@ function UserManagement({
                   }
                 }}
               >
+                {!editRole && <option value="">Pilih peran akun</option>}
                 {roleOptions.map(({ value, label }) => (
                   <option key={value} value={value}>{label}</option>
                 ))}
@@ -2830,7 +2838,7 @@ function UserManagement({
                 </select>
               </label>
             )}
-            {editRole === "aparatur" && (
+            {isVillageApparatusRole(editRole) && (
               <label className="announcement-field">
                 <span>Aparatur</span>
                 <select value={editAparaturMemberIndex} onChange={(event) => setEditAparaturMemberIndex(event.target.value)} required>
@@ -3607,7 +3615,7 @@ function AparaturDirectory({
   userId,
   onLogin,
 }: {
-  authRole: UserRole;
+  authRole: UserRole | null;
   userId: string | null;
   onLogin: () => void;
 }) {
@@ -3764,7 +3772,7 @@ function AparaturDirectory({
         )}
       </section>
 
-      {authRole === "aparatur" && userId ? (
+      {isVillageApparatusRole(authRole) && userId ? (
         <AparaturActivityEntry userId={userId} />
       ) : authRole === "admin" || authRole === "superadmin" ? (
         <AparaturActivityReview />
@@ -3773,8 +3781,8 @@ function AparaturDirectory({
           <ShieldCheck size={17} />
           <span>
             {userId
-              ? "Input kegiatan hanya tersedia untuk akun aparatur. Hubungi superadmin untuk mendapatkan akses."
-              : "Masuk dengan akun aparatur untuk menginput kegiatan kinerja."}
+              ? "Input kegiatan hanya tersedia untuk akun dengan role perangkat desa. Hubungi superadmin untuk mendapatkan akses."
+              : "Masuk dengan akun ber-role perangkat desa untuk menginput kegiatan kinerja."}
           </span>
           {!userId && <button className="announcement-submit" type="button" onClick={onLogin}>Masuk</button>}
         </div>
@@ -3988,7 +3996,7 @@ function BpdDirectory({
   userId,
   onLogin,
 }: {
-  authRole: UserRole;
+  authRole: UserRole | null;
   userId: string | null;
   onLogin: () => void;
 }) {
@@ -6458,7 +6466,7 @@ function AssignmentManager({
   onLogin,
   onBack,
 }: {
-  authRole: UserRole;
+  authRole: UserRole | null;
   userId: string | null;
   onLogin: () => void;
   onBack: () => void;
@@ -6473,12 +6481,9 @@ function AssignmentManager({
   const [completionTarget, setCompletionTarget] = useState<Assignment | null>(null);
   const [reviewTarget, setReviewTarget] = useState<Assignment | null>(null);
   const [reviewStatus, setReviewStatus] = useState<"revision" | "completed">("completed");
-  const canCreate = [
-    "admin",
-    "superadmin",
-    "kepala_desa",
-    "sekretaris_desa",
-  ].includes(authRole);
+  const canCreate =
+    authRole !== null &&
+    ["admin", "superadmin", "kepala_desa", "sekretaris_desa"].includes(authRole);
 
   useEffect(() => {
     let active = true;
@@ -6710,7 +6715,7 @@ function AssignmentManager({
           <span className="section-eyebrow">PENUGASAN DESA</span>
           <h1>Penugasan</h1>
           <p>Berikan tugas, pantau progres, kirim hasil, dan lakukan tindak lanjut revisi atau selesai.</p>
-          <div className="module-date"><CalendarDays size={15} /> Peran: {assignmentRoleLabels[authRole]}</div>
+          <div className="module-date"><CalendarDays size={15} /> Peran: {authRole ? assignmentRoleLabels[authRole] : "Belum ditentukan"}</div>
         </div>
         <div className="module-art"><span><BriefcaseBusiness size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
       </section>
