@@ -1315,7 +1315,8 @@ function AttendanceManager({
               {adminRecords.map((record) => (
                 <article className="attendance-admin-record" key={record.id}>
                   <div>
-                    <strong>{record.user_id}</strong>
+                    <strong>{record.aparatur_member_name || "Nama belum diatur"}</strong>
+                    <span>{roleLabels[record.role]}{record.aparatur_member_village ? ` · Desa ${record.aparatur_member_village}` : ""}</span>
                     <span>{formatAttendanceDate(record.work_date)}</span>
                   </div>
                   <span><small>Check-in</small><strong>{formatAttendanceTime(record.check_in)}</strong></span>

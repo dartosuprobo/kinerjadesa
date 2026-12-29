@@ -402,7 +402,9 @@ export type AttendanceRecord = {
 };
 
 export type AttendanceAdminRecord = AttendanceRecord & {
-  user_id: string;
+  aparatur_member_name: string | null;
+  aparatur_member_village: string | null;
+  role: (typeof villageApparatusRoles)[number];
 };
 
 export type AttendanceAction = "check_in" | "check_out";

@@ -2144,33 +2144,46 @@ revoke all on function public.record_attendance(text)
 grant execute on function public.record_attendance(text)
   to authenticated;
 
-create or replace function public.get_admin_attendance_records()
-returns setof public.attendance_records
+drop function if exists public.get_admin_attendance_records();
+create function public.get_admin_attendance_records()
+returns table (
+  id uuid,
+  work_date date,
+  check_in timestamptz,
+  check_out timestamptz,
+  aparatur_member_name text,
+  aparatur_member_village text,
+  role text
+)
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select *
+  select
+    attendance.id,
+    attendance.work_date,
+    attendance.check_in,
+    attendance.check_out,
+    member_role.aparatur_member_name,
+    member_role.aparatur_member_village,
+    member_role.role
   from public.attendance_records as attendance
+  join public.user_roles as member_role
+    on member_role.user_id = attendance.user_id
   where (select public.is_announcement_editor())
-    and exists (
-      select 1
-      from public.user_roles as member_role
-      where member_role.user_id = attendance.user_id
-        and member_role.role in (
-          'kepala_desa',
-          'sekretaris_desa',
-          'kaur_keuangan',
-          'kaur_perencanaan',
-          'kaur_tata_usaha_dan_umum',
-          'kasi_pemerintahan',
-          'kasi_kesejahteraan',
-          'kasi_pelayanan',
-          'kepala_dusun'
-        )
+    and member_role.role in (
+      'kepala_desa',
+      'sekretaris_desa',
+      'kaur_keuangan',
+      'kaur_perencanaan',
+      'kaur_tata_usaha_dan_umum',
+      'kasi_pemerintahan',
+      'kasi_kesejahteraan',
+      'kasi_pelayanan',
+      'kepala_dusun'
     )
-  order by work_date desc, check_in desc;
+  order by attendance.work_date desc, attendance.check_in desc;
 $$;
 
 revoke all on function public.get_admin_attendance_records() from public, anon, authenticated;
