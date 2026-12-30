@@ -1208,6 +1208,79 @@ $$;
 revoke all on function public.is_assignment_creator() from public, anon, authenticated;
 grant execute on function public.is_assignment_creator() to authenticated;
 
+create or replace function public.can_create_assignment()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.user_roles as user_role
+    where user_role.user_id = (select auth.uid())
+      and user_role.role in (
+        'admin',
+        'superadmin',
+        'kepala_desa',
+        'sekretaris_desa',
+        'camat',
+        'sekcam',
+        'kasi_pemerintahan_kecamatan',
+        'kasi_pmd_kecamatan',
+        'kasi_kesra_kecamatan',
+        'kasi_pelayanan_umum_kecamatan',
+        'kasi_trantib_kecamatan'
+      )
+  );
+$$;
+
+revoke all on function public.can_create_assignment() from public, anon, authenticated;
+grant execute on function public.can_create_assignment() to authenticated;
+
+create or replace function public.can_assign_user(p_assignee_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.user_roles as creator
+    join public.user_roles as assignee
+      on assignee.user_id = p_assignee_id
+    where creator.user_id = (select auth.uid())
+      and assignee.role is not null
+      and (
+        creator.role in ('admin', 'superadmin')
+        or (
+          creator.role in ('kepala_desa', 'sekretaris_desa')
+          and nullif(pg_catalog.btrim(creator.scope_subdistrict), '') is not null
+          and nullif(pg_catalog.btrim(creator.scope_village), '') is not null
+          and assignee.scope_subdistrict = creator.scope_subdistrict
+          and assignee.scope_village = creator.scope_village
+        )
+        or (
+          creator.role in (
+            'camat',
+            'sekcam',
+            'kasi_pemerintahan_kecamatan',
+            'kasi_pmd_kecamatan',
+            'kasi_kesra_kecamatan',
+            'kasi_pelayanan_umum_kecamatan',
+            'kasi_trantib_kecamatan'
+          )
+          and nullif(pg_catalog.btrim(creator.scope_subdistrict), '') is not null
+          and assignee.scope_subdistrict = creator.scope_subdistrict
+        )
+      )
+  );
+$$;
+
+revoke all on function public.can_assign_user(uuid) from public, anon, authenticated;
+grant execute on function public.can_assign_user(uuid) to authenticated;
+
 create or replace function public.get_assignments()
 returns table (
   id uuid,
@@ -1393,7 +1466,8 @@ create policy "Assignment creators can create assignments"
   on public.assignments for insert to authenticated
   with check (
     created_by = (select auth.uid())
-    and (select public.is_assignment_creator())
+    and (select public.can_create_assignment())
+    and (select public.can_assign_user(assignee_id))
   );
 create policy "Public can read APBDesa records"
   on public.apbdesa_records for select to anon, authenticated using (true);
@@ -1485,12 +1559,16 @@ $$;
 revoke all on function public.is_announcement_editor() from public, anon, authenticated;
 grant execute on function public.is_announcement_editor() to authenticated;
 
-create or replace function public.get_assignable_users()
+drop function if exists public.get_assignable_users();
+
+create function public.get_assignable_users()
 returns table (
   user_id uuid,
   role text,
   display_name text,
-  email text
+  email text,
+  scope_subdistrict text,
+  scope_village text
 )
 language sql
 stable
@@ -1505,12 +1583,14 @@ as $$
       split_part(auth_user.email, '@', 1),
       'Pengguna'
     ) as display_name,
-    auth_user.email
+    auth_user.email,
+    user_role.scope_subdistrict,
+    user_role.scope_village
   from public.user_roles as user_role
   join auth.users as auth_user
     on auth_user.id = user_role.user_id
-  where (select public.is_assignment_creator())
-    and user_role.role is not null
+  where (select public.can_create_assignment())
+    and (select public.can_assign_user(user_role.user_id))
   order by display_name, auth_user.email;
 $$;
 
@@ -1654,7 +1734,7 @@ begin
       updated_at = pg_catalog.now()
   where id = p_assignment_id
     and created_by = (select auth.uid())
-    and (select public.is_assignment_creator())
+    and (select public.can_create_assignment())
     and status = 'submitted';
 
   if not found then
@@ -1909,7 +1989,7 @@ create policy "Assignment users can upload files"
     bucket_id = 'assignment-files'
     and storage.objects.name like (((select auth.uid())::text) || '/%')
     and (
-      (select public.is_assignment_creator())
+      (select public.can_create_assignment())
       or exists (
         select 1
         from public.assignments as assignment
@@ -1924,7 +2004,7 @@ create policy "Assignment users can delete files"
     bucket_id = 'assignment-files'
     and storage.objects.name like (((select auth.uid())::text) || '/%')
     and (
-      (select public.is_assignment_creator())
+      (select public.can_create_assignment())
       or exists (
         select 1
         from public.assignments as assignment

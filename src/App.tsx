@@ -45,7 +45,7 @@ import {
   createPoskamlingShift,
   createRtRwRecord,
   createPosyanduRecord,
-  createAssignment,
+  createAssignments,
   createApbdesaRecord,
   createUmkmProduct,
   createVillageNews,
@@ -2302,6 +2302,45 @@ function findAparaturMember(name: string, village: string) {
   ) ?? null;
 }
 
+function aparaturPositionForRole(role: UserRole) {
+  const positions: Partial<Record<UserRole, string>> = {
+    kepala_desa: "Kepala Desa",
+    sekretaris_desa: "Sekretaris Desa",
+    kaur_keuangan: "Kaur Keuangan",
+    kaur_perencanaan: "Kaur Perencanaan",
+    kaur_tata_usaha_dan_umum: "Kaur Tata Usaha dan Umum",
+    kasi_pemerintahan: "Kasi Pemerintahan",
+    kasi_kesejahteraan: "Kasi Kesejahteraan",
+    kasi_pelayanan: "Kasi Pelayanan",
+  };
+  return positions[role] ?? null;
+}
+
+function getScopedAparaturRecords(
+  subdistrict: string,
+  village: string,
+  role: UserRole | null,
+) {
+  if (!role) return [];
+  const position = aparaturPositionForRole(role);
+  if (!position) {
+    return aparaturRecords
+      .map((member, index) => ({ member, index }))
+      .filter(({ member }) =>
+        (!subdistrict || normalizeMemberLookupValue(member.subdistrict) === normalizeMemberLookupValue(subdistrict)) &&
+        (!village || normalizeMemberLookupValue(member.village) === normalizeMemberLookupValue(village)),
+      );
+  }
+
+  return aparaturRecords
+    .map((member, index) => ({ member, index }))
+    .filter(({ member }) =>
+      normalizeMemberLookupValue(member.position) === normalizeMemberLookupValue(position) &&
+      (!subdistrict || normalizeMemberLookupValue(member.subdistrict) === normalizeMemberLookupValue(subdistrict)) &&
+      (!village || normalizeMemberLookupValue(member.village) === normalizeMemberLookupValue(village)),
+    );
+}
+
 function prepareUserImportPreview(
   rows: UserImportCsvRow[],
   users: ManagedUser[],
@@ -2407,6 +2446,7 @@ function UserManagement({
   const [inviteRole, setInviteRole] = useState<UserRole>("kepala_desa");
   const [scopeSubdistrict, setScopeSubdistrict] = useState("");
   const [scopeVillage, setScopeVillage] = useState("");
+  const [inviteAparaturMemberIndex, setInviteAparaturMemberIndex] = useState("");
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState("");
@@ -2425,6 +2465,8 @@ function UserManagement({
   const [usersSearch, setUsersSearch] = useState("");
   const [usersRoleFilter, setUsersRoleFilter] = useState<"all" | "no_role" | UserRole>("all");
   const [usersStatusFilter, setUsersStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [usersSubdistrictFilter, setUsersSubdistrictFilter] = useState("");
+  const [usersVillageFilter, setUsersVillageFilter] = useState("");
   const usersPerPage = 10;
   const importFileInputRef = useRef<HTMLInputElement>(null);
   const [importPreview, setImportPreview] = useState<UserImportPreviewRow[] | null>(null);
@@ -2454,7 +2496,13 @@ function UserManagement({
     const matchesStatus =
       usersStatusFilter === "all" ||
       (usersStatusFilter === "active" ? user.is_active : !user.is_active);
-    return matchesSearch && matchesRole && matchesStatus;
+    const matchesSubdistrict =
+      !usersSubdistrictFilter ||
+      normalizeMemberLookupValue(user.scope_subdistrict ?? "") === normalizeMemberLookupValue(usersSubdistrictFilter);
+    const matchesVillage =
+      !usersVillageFilter ||
+      normalizeMemberLookupValue(user.scope_village ?? "") === normalizeMemberLookupValue(usersVillageFilter);
+    return matchesSearch && matchesRole && matchesStatus && matchesSubdistrict && matchesVillage;
   });
   const usersPageCount = Math.ceil(filteredUsers.length / usersPerPage);
   const currentUsersPage = Math.min(usersPage, Math.max(usersPageCount, 1));
@@ -2467,6 +2515,19 @@ function UserManagement({
   );
   const filteredEditScopeVillages = data.villages.filter(
     (village) => village.subdistrict_name === editScopeSubdistrict,
+  );
+  const filteredUserVillages = data.villages.filter(
+    (village) => village.subdistrict_name === usersSubdistrictFilter,
+  );
+  const filteredInviteAparatur = getScopedAparaturRecords(
+    scopeSubdistrict,
+    scopeVillage,
+    inviteRole,
+  );
+  const filteredEditAparatur = getScopedAparaturRecords(
+    editScopeSubdistrict,
+    editScopeVillage,
+    editRole,
   );
 
   useEffect(() => {
@@ -2493,7 +2554,13 @@ function UserManagement({
 
   useEffect(() => {
     setUsersPage(1);
-  }, [usersSearch, usersRoleFilter, usersStatusFilter]);
+  }, [
+    usersSearch,
+    usersRoleFilter,
+    usersStatusFilter,
+    usersSubdistrictFilter,
+    usersVillageFilter,
+  ]);
 
   function handleExportUsers() {
     const date = new Date().toISOString().slice(0, 10);
@@ -2929,6 +2996,7 @@ function UserManagement({
               onChange={(event) => {
                 if (isUserRole(event.target.value)) {
                   setInviteRole(event.target.value);
+                  setInviteAparaturMemberIndex("");
                   if (requiresRegionalScope(event.target.value)) {
                     if (isSubdistrictScopeRole(event.target.value)) setScopeVillage("");
                   } else {
@@ -2953,6 +3021,7 @@ function UserManagement({
                   onChange={(event) => {
                     setScopeSubdistrict(event.target.value);
                     setScopeVillage("");
+                    setInviteAparaturMemberIndex("");
                   }}
                   required
                 >
@@ -2970,7 +3039,10 @@ function UserManagement({
                   <select
                     name="scope_village"
                     value={scopeVillage}
-                    onChange={(event) => setScopeVillage(event.target.value)}
+                    onChange={(event) => {
+                      setScopeVillage(event.target.value);
+                      setInviteAparaturMemberIndex("");
+                    }}
                     required
                   >
                     <option value="">Pilih Desa</option>
@@ -3014,15 +3086,24 @@ function UserManagement({
           {isVillageApparatusRole(inviteRole) && (
             <label className="announcement-field">
               <span>Aparatur</span>
-              <select name="aparatur_member_index" defaultValue="" required>
+              <select
+                name="aparatur_member_index"
+                value={inviteAparaturMemberIndex}
+                onChange={(event) => setInviteAparaturMemberIndex(event.target.value)}
+                required
+              >
                 <option value="" disabled>Pilih aparatur</option>
-                {aparaturRecords.map((member, index) => (
+                {filteredInviteAparatur.map(({ member, index }) => (
                   <option key={`${member.village}-${member.name}-${index}`} value={index}>
                     {member.name} · Desa {member.village} · {member.position}
                   </option>
                 ))}
               </select>
-              <small className="announcement-hint">Akun ini akan tertaut ke satu aparatur.</small>
+              <small className="announcement-hint">
+                {filteredInviteAparatur.length > 0
+                  ? `Akun ini akan tertaut ke satu aparatur ${scopeVillage || "di wilayah dipilih"} yang sesuai peran.`
+                  : "Tidak ada aparatur yang cocok. Periksa peran, Kecamatan, dan Desa."}
+              </small>
             </label>
           )}
           {!supabase && <div className="login-message" role="alert">Konfigurasi Supabase belum tersedia.</div>}
@@ -3096,6 +3177,40 @@ function UserManagement({
             />
           </label>
           <label>
+            <span>Kecamatan</span>
+            <select
+              value={usersSubdistrictFilter}
+              onChange={(event) => {
+                setUsersSubdistrictFilter(event.target.value);
+                setUsersVillageFilter("");
+              }}
+            >
+              <option value="">Semua kecamatan</option>
+              {data.subdistricts.map((subdistrict) => (
+                <option key={subdistrict.id} value={subdistrict.name}>
+                  {subdistrict.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Desa</span>
+            <select
+              value={usersVillageFilter}
+              onChange={(event) => setUsersVillageFilter(event.target.value)}
+              disabled={!usersSubdistrictFilter}
+            >
+              <option value="">
+                {usersSubdistrictFilter ? "Semua desa" : "Pilih kecamatan"}
+              </option>
+              {filteredUserVillages.map((village) => (
+                <option key={village.id} value={village.name}>
+                  {village.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             <span>Peran</span>
             <select
               value={usersRoleFilter}
@@ -3119,7 +3234,7 @@ function UserManagement({
               <option value="inactive">Nonaktif</option>
             </select>
           </label>
-          {(usersSearch || usersRoleFilter !== "all" || usersStatusFilter !== "all") && (
+          {(usersSearch || usersRoleFilter !== "all" || usersStatusFilter !== "all" || usersSubdistrictFilter || usersVillageFilter) && (
             <button
               type="button"
               className="managed-users-filter-reset"
@@ -3127,6 +3242,8 @@ function UserManagement({
                 setUsersSearch("");
                 setUsersRoleFilter("all");
                 setUsersStatusFilter("all");
+                setUsersSubdistrictFilter("");
+                setUsersVillageFilter("");
               }}
             >
               <X size={14} />
@@ -3330,6 +3447,7 @@ function UserManagement({
                 onChange={(event) => {
                   if (isUserRole(event.target.value)) {
                     setEditRole(event.target.value);
+                    setEditAparaturMemberIndex("");
                     if (requiresRegionalScope(event.target.value)) {
                       if (isSubdistrictScopeRole(event.target.value)) setEditScopeVillage("");
                     } else {
@@ -3354,6 +3472,7 @@ function UserManagement({
                     onChange={(event) => {
                       setEditScopeSubdistrict(event.target.value);
                       setEditScopeVillage("");
+                      setEditAparaturMemberIndex("");
                     }}
                     required
                   >
@@ -3366,7 +3485,14 @@ function UserManagement({
                 {!isSubdistrictScopeRole(editRole) && (
                   <label className="announcement-field">
                     <span>Desa</span>
-                    <select value={editScopeVillage} onChange={(event) => setEditScopeVillage(event.target.value)} required>
+                    <select
+                      value={editScopeVillage}
+                      onChange={(event) => {
+                        setEditScopeVillage(event.target.value);
+                        setEditAparaturMemberIndex("");
+                      }}
+                      required
+                    >
                       <option value="">Pilih Desa</option>
                       {filteredEditScopeVillages.map((village) => (
                         <option key={village.id} value={village.name}>{village.name}</option>
@@ -3406,12 +3532,15 @@ function UserManagement({
                 <span>Aparatur</span>
                 <select value={editAparaturMemberIndex} onChange={(event) => setEditAparaturMemberIndex(event.target.value)} required>
                   <option value="">Pilih aparatur</option>
-                  {aparaturRecords.map((member, index) => (
+                  {filteredEditAparatur.map(({ member, index }) => (
                     <option key={`${member.village}-${member.name}-${index}`} value={index}>
                       {member.name} · Desa {member.village} · {member.position}
                     </option>
                   ))}
                 </select>
+                {filteredEditAparatur.length === 0 && (
+                  <small className="announcement-hint">Tidak ada aparatur yang cocok. Periksa peran, Kecamatan, dan Desa.</small>
+                )}
               </label>
             )}
             <button className="announcement-submit" type="submit" disabled={editSaving}>
@@ -7022,6 +7151,19 @@ const assignmentStatusLabels: Record<AssignmentStatus, string> = {
 };
 
 const assignmentRoleLabels = roleLabels;
+const assignmentManagerRoles: readonly UserRole[] = [
+  "admin",
+  "superadmin",
+  "kepala_desa",
+  "sekretaris_desa",
+  "camat",
+  "sekcam",
+  "kasi_pemerintahan_kecamatan",
+  "kasi_pmd_kecamatan",
+  "kasi_kesra_kecamatan",
+  "kasi_pelayanan_umum_kecamatan",
+  "kasi_trantib_kecamatan",
+];
 
 function AssignmentManager({
   authRole,
@@ -7036,6 +7178,9 @@ function AssignmentManager({
 }) {
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [assignableUsers, setAssignableUsers] = useState<AssignableUser[]>([]);
+  const [selectedAssigneeIds, setSelectedAssigneeIds] = useState<string[]>([]);
+  const [assigneeSearch, setAssigneeSearch] = useState("");
+  const [assignableUsersLoading, setAssignableUsersLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -7044,9 +7189,23 @@ function AssignmentManager({
   const [completionTarget, setCompletionTarget] = useState<Assignment | null>(null);
   const [reviewTarget, setReviewTarget] = useState<Assignment | null>(null);
   const [reviewStatus, setReviewStatus] = useState<"revision" | "completed">("completed");
-  const canCreate =
-    authRole !== null &&
-    ["admin", "superadmin", "kepala_desa", "sekretaris_desa"].includes(authRole);
+  const canCreate = authRole !== null && assignmentManagerRoles.includes(authRole);
+  const filteredAssignableUsers = assignableUsers.filter((user) =>
+    [
+      user.display_name,
+      user.email,
+      assignmentRoleLabels[user.role],
+      user.scope_subdistrict,
+      user.scope_village,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLocaleLowerCase("id-ID")
+      .includes(assigneeSearch.trim().toLocaleLowerCase("id-ID")),
+  );
+  const allVisibleAssigneesSelected =
+    filteredAssignableUsers.length > 0 &&
+    filteredAssignableUsers.every((user) => selectedAssigneeIds.includes(user.user_id));
 
   useEffect(() => {
     let active = true;
@@ -7077,12 +7236,16 @@ function AssignmentManager({
   useEffect(() => {
     if (!canCreate) return;
     let active = true;
+    setAssignableUsersLoading(true);
     fetchAssignableUsers()
       .then((users) => {
         if (active) setAssignableUsers(users);
       })
       .catch((error: unknown) => {
         if (active) setErrorMessage(`Daftar penerima tugas gagal dimuat: ${getErrorMessage(error)}`);
+      })
+      .finally(() => {
+        if (active) setAssignableUsersLoading(false);
       });
     return () => {
       active = false;
@@ -7093,8 +7256,9 @@ function AssignmentManager({
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const assigneeId = String(formData.get("assignee_id") ?? "");
-    const assignee = assignableUsers.find((user) => user.user_id === assigneeId);
+    const assignees = assignableUsers.filter((user) =>
+      selectedAssigneeIds.includes(user.user_id),
+    );
     const assignedAt = String(formData.get("assigned_at") ?? "");
     const dueDate = String(formData.get("due_date") ?? "");
     const title = String(formData.get("title") ?? "").trim();
@@ -7105,7 +7269,7 @@ function AssignmentManager({
         ? attachmentValue
         : null;
 
-    if (!assignee || !assignedAt || !dueDate || !title || !description) {
+    if (assignees.length === 0 || !assignedAt || !dueDate || !title || !description) {
       setErrorMessage("Lengkapi penerima, tanggal, judul, dan uraian penugasan.");
       return;
     }
@@ -7123,7 +7287,7 @@ function AssignmentManager({
       if (attachmentFile) {
         uploadedAttachment = await uploadAssignmentAttachment(attachmentFile);
       }
-      const assignment: NewAssignment = {
+      const newAssignments: NewAssignment[] = assignees.map((assignee) => ({
         assignee_id: assignee.user_id,
         assignee_name: assignee.display_name,
         title,
@@ -7132,12 +7296,18 @@ function AssignmentManager({
         due_date: dueDate,
         attachment_path: uploadedAttachment?.path ?? null,
         attachment_name: uploadedAttachment?.name ?? null,
-      };
-      await createAssignment(assignment);
+      }));
+      await createAssignments(newAssignments);
       saved = true;
       form.reset();
+      setSelectedAssigneeIds([]);
+      setAssigneeSearch("");
       setRefreshKey((current) => current + 1);
-      setSuccessMessage("Penugasan berhasil dikirim.");
+      setSuccessMessage(
+        assignees.length === 1
+          ? "Penugasan berhasil dikirim kepada 1 penerima."
+          : `Penugasan berhasil dikirim kepada ${assignees.length} penerima.`,
+      );
     } catch (error: unknown) {
       let message = `Penugasan gagal dibuat: ${getErrorMessage(error)}`;
       if (uploadedAttachment && !saved) {
@@ -7287,21 +7457,72 @@ function AssignmentManager({
         <section className="announcement-editor assignment-editor">
           <div className="announcement-editor-heading">
             <span className="module-info-icon"><BriefcaseBusiness size={17} /></span>
-            <div><h2>Buat penugasan</h2><p>Pilih penerima tugas, tenggat waktu, uraian, dan lampiran.</p></div>
+            <div><h2>Buat penugasan</h2><p>Pilih satu atau beberapa penerima; setiap penerima mendapat penugasan tersendiri.</p></div>
           </div>
           <form className="announcement-form" onSubmit={handleCreate}>
             <div className="assignment-form-grid">
-              <label className="announcement-field">
-                <span>Penerima tugas</span>
-                <select name="assignee_id" defaultValue="" required>
-                  <option value="" disabled>Pilih penerima tugas</option>
-                  {assignableUsers.map((user) => (
-                    <option value={user.user_id} key={user.user_id}>
-                      {user.display_name} · {assignmentRoleLabels[user.role]}
-                    </option>
+              <div className="announcement-field assignment-assignees-field">
+                <span>Penerima tugas (pilih satu atau lebih)</span>
+                <input
+                  type="search"
+                  value={assigneeSearch}
+                  onChange={(event) => setAssigneeSearch(event.target.value)}
+                  placeholder="Cari nama, peran, atau desa"
+                  aria-label="Cari penerima tugas"
+                />
+                <div className="assignment-assignee-toolbar">
+                  <small>{selectedAssigneeIds.length} dipilih</small>
+                  {filteredAssignableUsers.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const visibleIds = filteredAssignableUsers.map((user) => user.user_id);
+                        setSelectedAssigneeIds((selected) =>
+                          allVisibleAssigneesSelected
+                            ? selected.filter((id) => !visibleIds.includes(id))
+                            : [...new Set([...selected, ...visibleIds])],
+                        );
+                      }}
+                    >
+                      {allVisibleAssigneesSelected ? "Batal pilih yang tampil" : "Pilih semua yang tampil"}
+                    </button>
+                  )}
+                </div>
+                <div className="assignment-assignee-list" role="group" aria-label="Pilih penerima penugasan">
+                  {assignableUsersLoading ? (
+                    <small className="assignment-assignee-empty">Memuat daftar penerima...</small>
+                  ) : assignableUsers.length === 0 ? (
+                    <small className="assignment-assignee-empty">Tidak ada penerima yang sesuai dengan wilayah akun Anda.</small>
+                  ) : filteredAssignableUsers.length === 0 ? (
+                    <small className="assignment-assignee-empty">Tidak ada penerima yang cocok dengan pencarian.</small>
+                  ) : filteredAssignableUsers.map((user) => (
+                    <label className="assignment-assignee-option" key={user.user_id}>
+                      <input
+                        type="checkbox"
+                        checked={selectedAssigneeIds.includes(user.user_id)}
+                        onChange={(event) => {
+                          setSelectedAssigneeIds((selected) =>
+                            event.target.checked
+                              ? [...new Set([...selected, user.user_id])]
+                              : selected.filter((id) => id !== user.user_id),
+                          );
+                        }}
+                      />
+                      <span>
+                        <strong>{user.display_name}</strong>
+                        <small>
+                          {[
+                            assignmentRoleLabels[user.role],
+                            user.scope_village ? `Desa ${user.scope_village}` : null,
+                            user.scope_subdistrict ? `Kecamatan ${user.scope_subdistrict}` : null,
+                          ].filter(Boolean).join(" · ")}
+                        </small>
+                        <small>{user.email}</small>
+                      </span>
+                    </label>
                   ))}
-                </select>
-              </label>
+                </div>
+              </div>
               <label className="announcement-field">
                 <span>Judul penugasan</span>
                 <input name="title" type="text" maxLength={150} placeholder="Contoh: Penyusunan laporan bulanan" required />

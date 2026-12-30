@@ -70,6 +70,8 @@ export type AssignableUser = {
   role: UserRole;
   display_name: string;
   email: string;
+  scope_subdistrict: string | null;
+  scope_village: string | null;
 };
 
 export type ManagedUser = {
@@ -634,9 +636,12 @@ export async function fetchAssignments(): Promise<Assignment[]> {
   );
 }
 
-export async function createAssignment(assignment: NewAssignment): Promise<void> {
+export async function createAssignments(assignments: NewAssignment[]): Promise<void> {
   if (!supabase) {
     throw new Error("Konfigurasi Supabase belum tersedia di .env.local.");
+  }
+  if (assignments.length === 0) {
+    throw new Error("Pilih setidaknya satu penerima penugasan.");
   }
 
   const { data: userData, error: userError } = await supabase.auth.getUser();
@@ -645,7 +650,7 @@ export async function createAssignment(assignment: NewAssignment): Promise<void>
 
   const { error } = await supabase
     .from("assignments")
-    .insert({ ...assignment, created_by: userData.user.id });
+    .insert(assignments.map((assignment) => ({ ...assignment, created_by: userData.user.id })));
   if (error) throw error;
 }
 
