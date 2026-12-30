@@ -2280,6 +2280,16 @@ type UserImportPreviewRow = UserImportCsvRow & {
   aparaturMember: (typeof aparaturRecords)[number] | null;
 };
 
+function normalizeMemberLookupValue(value: string) {
+  return value
+    .normalize("NFKC")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/[‘’‛]/g, "'")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLocaleLowerCase("id-ID");
+}
+
 function prepareUserImportPreview(
   rows: UserImportCsvRow[],
   users: ManagedUser[],
@@ -2341,16 +2351,16 @@ function prepareUserImportPreview(
     if (resolvedRole === "bpd") {
       bpdMember = bpdRecords.find(
         (member) =>
-          member.name.toLocaleLowerCase("id-ID") === row.bpd_member_name.toLocaleLowerCase("id-ID") &&
-          member.village.toLocaleLowerCase("id-ID") === row.bpd_member_village.toLocaleLowerCase("id-ID"),
+          normalizeMemberLookupValue(member.name) === normalizeMemberLookupValue(row.bpd_member_name) &&
+          normalizeMemberLookupValue(member.village) === normalizeMemberLookupValue(row.bpd_member_village),
       ) ?? null;
       if (!bpdMember) errors.push("Pasangan nama dan desa anggota BPD tidak ditemukan.");
     }
     if (resolvedRole && isVillageApparatusRole(resolvedRole)) {
       aparaturMember = aparaturRecords.find(
         (member) =>
-          member.name.toLocaleLowerCase("id-ID") === row.aparatur_member_name.toLocaleLowerCase("id-ID") &&
-          member.village.toLocaleLowerCase("id-ID") === row.aparatur_member_village.toLocaleLowerCase("id-ID"),
+          normalizeMemberLookupValue(member.name) === normalizeMemberLookupValue(row.aparatur_member_name) &&
+          normalizeMemberLookupValue(member.village) === normalizeMemberLookupValue(row.aparatur_member_village),
       ) ?? null;
       if (!aparaturMember) errors.push("Pasangan nama dan desa aparatur tidak ditemukan.");
     }
