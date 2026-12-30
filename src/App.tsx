@@ -2290,6 +2290,18 @@ function normalizeMemberLookupValue(value: string) {
     .toLocaleLowerCase("id-ID");
 }
 
+function findAparaturMember(name: string, village: string) {
+  const normalizedName = normalizeMemberLookupValue(name);
+  const normalizedVillage = normalizeMemberLookupValue(village);
+  if (!normalizedName || !normalizedVillage) return null;
+
+  return aparaturRecords.find(
+    (member) =>
+      normalizeMemberLookupValue(member.name) === normalizedName &&
+      normalizeMemberLookupValue(member.village) === normalizedVillage,
+  ) ?? null;
+}
+
 function prepareUserImportPreview(
   rows: UserImportCsvRow[],
   users: ManagedUser[],
@@ -2357,12 +2369,15 @@ function prepareUserImportPreview(
       if (!bpdMember) errors.push("Pasangan nama dan desa anggota BPD tidak ditemukan.");
     }
     if (resolvedRole && isVillageApparatusRole(resolvedRole)) {
-      aparaturMember = aparaturRecords.find(
-        (member) =>
-          normalizeMemberLookupValue(member.name) === normalizeMemberLookupValue(row.aparatur_member_name) &&
-          normalizeMemberLookupValue(member.village) === normalizeMemberLookupValue(row.aparatur_member_village),
-      ) ?? null;
-      if (!aparaturMember) errors.push("Pasangan nama dan desa aparatur tidak ditemukan.");
+      const hasApparatusPair = row.aparatur_member_name || row.aparatur_member_village;
+      aparaturMember = hasApparatusPair
+        ? findAparaturMember(row.aparatur_member_name, row.aparatur_member_village)
+        : findAparaturMember(fullName, row.scope_village);
+      if (!aparaturMember) {
+        errors.push(
+          "Pasangan nama dan desa aparatur tidak ditemukan. Periksa kolom aparatur_member_name dan aparatur_member_village.",
+        );
+      }
     }
 
     return {
@@ -2442,7 +2457,25 @@ function UserManagement({
 
   function handleExportUsers() {
     const date = new Date().toISOString().slice(0, 10);
-    downloadCsvFile(`daftar-pengguna-${date}.csv`, createUsersCsv(users));
+    const usersWithApparatusMembers = users.map((user) => {
+      if (
+        !isVillageApparatusRole(user.role) ||
+        user.aparatur_member_name?.trim() ||
+        user.aparatur_member_village?.trim()
+      ) {
+        return user;
+      }
+
+      const member = findAparaturMember(user.display_name, user.scope_village ?? "");
+      return member
+        ? {
+            ...user,
+            aparatur_member_name: member.name,
+            aparatur_member_village: member.village,
+          }
+        : user;
+    });
+    downloadCsvFile(`daftar-pengguna-${date}.csv`, createUsersCsv(usersWithApparatusMembers));
   }
 
   function handleDownloadImportTemplate() {
