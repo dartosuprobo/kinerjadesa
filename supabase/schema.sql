@@ -1275,6 +1275,22 @@ as $$
           and assignee.scope_subdistrict = creator.scope_subdistrict
         )
       )
+      and (
+        creator.role not in ('kepala_desa', 'sekretaris_desa')
+        or assignee.role <> 'kepala_desa'
+      )
+      and (
+        creator.role not in (
+          'camat',
+          'sekcam',
+          'kasi_pemerintahan_kecamatan',
+          'kasi_pmd_kecamatan',
+          'kasi_kesra_kecamatan',
+          'kasi_pelayanan_umum_kecamatan',
+          'kasi_trantib_kecamatan'
+        )
+        or assignee.role <> 'camat'
+      )
   );
 $$;
 

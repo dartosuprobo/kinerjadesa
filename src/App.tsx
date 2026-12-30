@@ -7164,6 +7164,21 @@ const assignmentManagerRoles: readonly UserRole[] = [
   "kasi_pelayanan_umum_kecamatan",
   "kasi_trantib_kecamatan",
 ];
+const assignmentRecipientExclusions: Partial<Record<UserRole, readonly UserRole[]>> = {
+  kepala_desa: ["kepala_desa"],
+  sekretaris_desa: ["kepala_desa"],
+  camat: ["camat"],
+  sekcam: ["camat"],
+  kasi_pemerintahan_kecamatan: ["camat"],
+  kasi_pmd_kecamatan: ["camat"],
+  kasi_kesra_kecamatan: ["camat"],
+  kasi_pelayanan_umum_kecamatan: ["camat"],
+  kasi_trantib_kecamatan: ["camat"],
+};
+
+function canAssignToRoleByHierarchy(creatorRole: UserRole | null, recipientRole: UserRole) {
+  return !creatorRole || !assignmentRecipientExclusions[creatorRole]?.includes(recipientRole);
+}
 
 function AssignmentManager({
   authRole,
@@ -7190,7 +7205,10 @@ function AssignmentManager({
   const [reviewTarget, setReviewTarget] = useState<Assignment | null>(null);
   const [reviewStatus, setReviewStatus] = useState<"revision" | "completed">("completed");
   const canCreate = authRole !== null && assignmentManagerRoles.includes(authRole);
-  const filteredAssignableUsers = assignableUsers.filter((user) =>
+  const hierarchyAssignableUsers = assignableUsers.filter((user) =>
+    canAssignToRoleByHierarchy(authRole, user.role),
+  );
+  const filteredAssignableUsers = hierarchyAssignableUsers.filter((user) =>
     [
       user.display_name,
       user.email,
@@ -7256,7 +7274,7 @@ function AssignmentManager({
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
-    const assignees = assignableUsers.filter((user) =>
+    const assignees = hierarchyAssignableUsers.filter((user) =>
       selectedAssigneeIds.includes(user.user_id),
     );
     const assignedAt = String(formData.get("assigned_at") ?? "");
