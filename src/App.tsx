@@ -2422,15 +2422,43 @@ function UserManagement({
   const [statusTarget, setStatusTarget] = useState<ManagedUser | null>(null);
   const [userActionId, setUserActionId] = useState("");
   const [usersPage, setUsersPage] = useState(1);
+  const [usersSearch, setUsersSearch] = useState("");
+  const [usersRoleFilter, setUsersRoleFilter] = useState<"all" | "no_role" | UserRole>("all");
+  const [usersStatusFilter, setUsersStatusFilter] = useState<"all" | "active" | "inactive">("all");
   const usersPerPage = 10;
   const importFileInputRef = useRef<HTMLInputElement>(null);
   const [importPreview, setImportPreview] = useState<UserImportPreviewRow[] | null>(null);
   const [importPassword, setImportPassword] = useState("");
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState("");
-  const usersPageCount = Math.ceil(users.length / usersPerPage);
+  const normalizedUserSearch = usersSearch.trim().toLocaleLowerCase("id-ID");
+  const filteredUsers = users.filter((user) => {
+    const searchableScope = [
+      user.scope_subdistrict,
+      user.scope_village,
+      user.scope_hamlet,
+      user.bpd_member_name,
+      user.bpd_member_village,
+      user.aparatur_member_name,
+      user.aparatur_member_village,
+    ].filter(Boolean).join(" ").toLocaleLowerCase("id-ID");
+    const matchesSearch =
+      !normalizedUserSearch ||
+      [user.display_name, user.email, user.role ? roleLabels[user.role] : "belum memiliki role", searchableScope]
+        .join(" ")
+        .toLocaleLowerCase("id-ID")
+        .includes(normalizedUserSearch);
+    const matchesRole =
+      usersRoleFilter === "all" ||
+      (usersRoleFilter === "no_role" ? user.role === null : user.role === usersRoleFilter);
+    const matchesStatus =
+      usersStatusFilter === "all" ||
+      (usersStatusFilter === "active" ? user.is_active : !user.is_active);
+    return matchesSearch && matchesRole && matchesStatus;
+  });
+  const usersPageCount = Math.ceil(filteredUsers.length / usersPerPage);
   const currentUsersPage = Math.min(usersPage, Math.max(usersPageCount, 1));
-  const visibleUsers = users.slice(
+  const visibleUsers = filteredUsers.slice(
     (currentUsersPage - 1) * usersPerPage,
     currentUsersPage * usersPerPage,
   );
@@ -2463,9 +2491,13 @@ function UserManagement({
     };
   }, [usersRefreshKey]);
 
+  useEffect(() => {
+    setUsersPage(1);
+  }, [usersSearch, usersRoleFilter, usersStatusFilter]);
+
   function handleExportUsers() {
     const date = new Date().toISOString().slice(0, 10);
-    const usersWithApparatusMembers = users.map((user) => {
+    const usersWithApparatusMembers = filteredUsers.map((user) => {
       if (
         !isVillageApparatusRole(user.role) ||
         user.aparatur_member_name?.trim() ||
@@ -3038,7 +3070,7 @@ function UserManagement({
               type="button"
               className="managed-users-refresh"
               onClick={handleExportUsers}
-              disabled={usersLoading || users.length === 0}
+              disabled={usersLoading || filteredUsers.length === 0}
             >
               Ekspor CSV
             </button>
@@ -3051,6 +3083,56 @@ function UserManagement({
               {usersLoading ? "Memuat..." : "Muat ulang"}
             </button>
           </div>
+        </div>
+        <div className="managed-users-filter">
+          <label className="managed-users-search">
+            <Search size={15} />
+            <input
+              type="search"
+              value={usersSearch}
+              onChange={(event) => setUsersSearch(event.target.value)}
+              placeholder="Cari nama, email, peran, atau wilayah"
+              aria-label="Cari pengguna"
+            />
+          </label>
+          <label>
+            <span>Peran</span>
+            <select
+              value={usersRoleFilter}
+              onChange={(event) => setUsersRoleFilter(event.target.value as "all" | "no_role" | UserRole)}
+            >
+              <option value="all">Semua peran</option>
+              <option value="no_role">Belum memiliki role</option>
+              {roleOptions.map(({ value, label }) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Status</span>
+            <select
+              value={usersStatusFilter}
+              onChange={(event) => setUsersStatusFilter(event.target.value as "all" | "active" | "inactive")}
+            >
+              <option value="all">Semua status</option>
+              <option value="active">Aktif</option>
+              <option value="inactive">Nonaktif</option>
+            </select>
+          </label>
+          {(usersSearch || usersRoleFilter !== "all" || usersStatusFilter !== "all") && (
+            <button
+              type="button"
+              className="managed-users-filter-reset"
+              onClick={() => {
+                setUsersSearch("");
+                setUsersRoleFilter("all");
+                setUsersStatusFilter("all");
+              }}
+            >
+              <X size={14} />
+              Reset
+            </button>
+          )}
         </div>
         {usersError && <div className="login-message" role="alert">{usersError}</div>}
         {usersMessage && <div className="announcement-success" role="status">{usersMessage}</div>}
@@ -3143,6 +3225,8 @@ function UserManagement({
           <div className="loading-line">Memuat daftar pengguna...</div>
         ) : users.length === 0 && !usersError ? (
           <EmptyState label="Belum ada akun pengguna terdaftar." />
+        ) : filteredUsers.length === 0 ? (
+          <EmptyState label="Tidak ada pengguna yang cocok dengan filter." />
         ) : (
           <div className="managed-users-list">
             {visibleUsers.map((user) => (
@@ -3190,11 +3274,11 @@ function UserManagement({
             ))}
           </div>
         )}
-        {!usersLoading && users.length > usersPerPage && (
+        {!usersLoading && filteredUsers.length > usersPerPage && (
           <div className="aparatur-pagination managed-users-pagination">
             <span>
               Menampilkan {(currentUsersPage - 1) * usersPerPage + 1}-
-              {Math.min(currentUsersPage * usersPerPage, users.length)} dari {users.length} pengguna
+              {Math.min(currentUsersPage * usersPerPage, filteredUsers.length)} dari {filteredUsers.length} pengguna
               {" · "}Halaman {currentUsersPage} dari {usersPageCount}
             </span>
             <div>

@@ -230,6 +230,17 @@ h1, h2, h3, p { margin-top: 0; }
 .managed-users-tools .visually-hidden { display: none; }
 .managed-users-refresh { min-height: 32px; padding: 0 11px; border: 1px solid #dce9df; border-radius: 8px; color: #4c7659; background: #fff; font-size: 9px; font-weight: 700; }
 .managed-users-refresh:disabled { cursor: wait; opacity: .65; }
+.managed-users-filter { display: grid; grid-template-columns: minmax(220px, 1fr) 170px 150px auto; align-items: end; gap: 8px; margin: -2px 0 12px; }
+.managed-users-filter label { display: grid; gap: 5px; color: #65766c; font-size: 9px; font-weight: 700; }
+.managed-users-filter select { width: 100%; height: 38px; border: 1px solid #dfe7e1; border-radius: 8px; outline: 0; padding: 0 9px; color: #405649; background: #fff; font: 600 10px/1 "DM Sans", sans-serif; }
+.managed-users-filter select:focus { border-color: #82b192; box-shadow: 0 0 0 3px #78aa8720; }
+.managed-users-search { position: relative; display: block !important; }
+.managed-users-search svg { position: absolute; left: 11px; bottom: 11px; color: #91a097; }
+.managed-users-search input { width: 100%; height: 38px; border: 1px solid #dfe7e1; border-radius: 8px; outline: 0; padding: 0 11px 0 34px; color: #405649; background: #fff; font: 400 10px/1 "DM Sans", sans-serif; }
+.managed-users-search input:focus { border-color: #82b192; box-shadow: 0 0 0 3px #78aa8720; }
+.managed-users-search input::placeholder { color: #a1aca5; }
+.managed-users-filter-reset { height: 38px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 10px; border: 1px solid #dfe7e1; border-radius: 8px; color: #64796b; background: #fff; font-size: 9px; font-weight: 700; }
+.managed-users-filter-reset:hover { border-color: #bcd3c2; background: #f7faf7; }
 .managed-users-list { display: grid; gap: 8px; }
 .managed-user-card { display: grid; grid-template-columns: minmax(180px, 1.4fr) minmax(110px, .7fr) minmax(70px, .45fr) minmax(150px, 1fr) auto; align-items: center; gap: 12px; padding: 12px; border: 1px solid #e8eee9; border-radius: 10px; background: #fff; }
 .managed-user-identity { min-width: 0; display: flex; align-items: center; gap: 9px; }
@@ -1387,6 +1398,9 @@ h1, h2, h3, p { margin-top: 0; }
   }
 
 @media (max-width: 640px) {
+  .managed-users-filter { grid-template-columns: 1fr; }
+  .managed-users-search { grid-column: auto; }
+  .managed-users-filter-reset { width: 100%; }
   .apbdesa-summary-card { padding: 9px; }
   .apbdesa-summary-card strong { font-size: 12px; }
   .apbdesa-chart-row { grid-template-columns: 80px minmax(0, 1fr); }
