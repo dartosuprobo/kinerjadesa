@@ -2421,11 +2421,19 @@ function UserManagement({
   const [editAparaturMemberIndex, setEditAparaturMemberIndex] = useState("");
   const [statusTarget, setStatusTarget] = useState<ManagedUser | null>(null);
   const [userActionId, setUserActionId] = useState("");
+  const [usersPage, setUsersPage] = useState(1);
+  const usersPerPage = 10;
   const importFileInputRef = useRef<HTMLInputElement>(null);
   const [importPreview, setImportPreview] = useState<UserImportPreviewRow[] | null>(null);
   const [importPassword, setImportPassword] = useState("");
   const [importBusy, setImportBusy] = useState(false);
   const [importError, setImportError] = useState("");
+  const usersPageCount = Math.ceil(users.length / usersPerPage);
+  const currentUsersPage = Math.min(usersPage, Math.max(usersPageCount, 1));
+  const visibleUsers = users.slice(
+    (currentUsersPage - 1) * usersPerPage,
+    currentUsersPage * usersPerPage,
+  );
   const filteredScopeVillages = data.villages.filter(
     (village) => village.subdistrict_name === scopeSubdistrict,
   );
@@ -3137,7 +3145,7 @@ function UserManagement({
           <EmptyState label="Belum ada akun pengguna terdaftar." />
         ) : (
           <div className="managed-users-list">
-            {users.map((user) => (
+            {visibleUsers.map((user) => (
               <article className="managed-user-card" key={user.user_id}>
                 <div className="managed-user-identity">
                   <span className="managed-user-avatar"><UsersRound size={17} /></span>
@@ -3180,6 +3188,33 @@ function UserManagement({
                 </div>
               </article>
             ))}
+          </div>
+        )}
+        {!usersLoading && users.length > usersPerPage && (
+          <div className="aparatur-pagination managed-users-pagination">
+            <span>
+              Menampilkan {(currentUsersPage - 1) * usersPerPage + 1}-
+              {Math.min(currentUsersPage * usersPerPage, users.length)} dari {users.length} pengguna
+              {" · "}Halaman {currentUsersPage} dari {usersPageCount}
+            </span>
+            <div>
+              <button
+                type="button"
+                aria-label="Halaman pengguna sebelumnya"
+                disabled={currentUsersPage === 1}
+                onClick={() => setUsersPage(currentUsersPage - 1)}
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                aria-label="Halaman pengguna berikutnya"
+                disabled={currentUsersPage === usersPageCount}
+                onClick={() => setUsersPage(currentUsersPage + 1)}
+              >
+                <ChevronRight size={16} />
+              </button>
+            </div>
           </div>
         )}
         {editingUser && (
