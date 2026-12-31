@@ -170,6 +170,16 @@ const navigation = [
   { label: "Pengaturan", icon: Settings },
 ];
 
+const loginRequiredModules = new Set([
+  "Aparatur",
+  "BPD",
+  "PKK",
+  "APBDesa",
+  "RT / RW",
+  "Posyandu",
+  "Poskamling",
+]);
+
 const permissionModules = navigation
   .filter(({ label }) =>
     label !== "Beranda" &&
@@ -808,7 +818,15 @@ function App() {
               <button onClick={() => { setDataError(""); setAccessError(""); }} aria-label="Tutup pesan"><X size={16} /></button>
             </div>
           )}
-          {activeModule === "Beranda" ? (
+          {!authUser && loginRequiredModules.has(activeModule) ? (
+            <LoginRequiredModule
+              module={activeModule}
+              onLogin={() => {
+                setLoginMessage("");
+                setLoginOpen(true);
+              }}
+            />
+          ) : activeModule === "Beranda" ? (
             <Dashboard
               data={data}
               loading={loading}
@@ -1001,6 +1019,36 @@ function App() {
           </section>
         </div>
       )}
+    </div>
+  );
+}
+
+function LoginRequiredModule({
+  module,
+  onLogin,
+}: {
+  module: string;
+  onLogin: () => void;
+}) {
+  return (
+    <div className="module-page">
+      <div className="module-breadcrumb">
+        <span>Beranda</span><ChevronRight size={14} /><strong>{module}</strong>
+      </div>
+      <section className="module-welcome attendance-welcome">
+        <div className="module-welcome-copy">
+          <span className="section-eyebrow">AKSES MODUL</span>
+          <h1>{module}</h1>
+          <p>Masuk diperlukan untuk mengakses fitur ini.</p>
+        </div>
+        <div className="module-art"><span><LockKeyhole size={34} strokeWidth={1.6} /></span><i /><i /><i /></div>
+      </section>
+      <div className="assignment-login" role="status">
+        <LockKeyhole size={22} />
+        <h2>Masuk diperlukan</h2>
+        <p>Silakan masuk terlebih dahulu untuk mengakses fitur {module}.</p>
+        <button type="button" onClick={onLogin}>Masuk <ArrowRight size={15} /></button>
+      </div>
     </div>
   );
 }
