@@ -1460,17 +1460,6 @@ function Dashboard({
     year: "numeric",
   }).format(currentDate).toLocaleUpperCase("id-ID");
 
-  useEffect(() => {
-    if (!selectedAnnouncement) return;
-
-    function handleEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setSelectedAnnouncement(null);
-    }
-
-    window.addEventListener("keydown", handleEscape);
-    return () => window.removeEventListener("keydown", handleEscape);
-  }, [selectedAnnouncement]);
-
   return (
     <div className="dashboard">
       <section className="welcome-row">
@@ -1636,67 +1625,93 @@ function Dashboard({
         </button>
       </section>
 
-      {selectedAnnouncement && (
-        <div
-          className="announcement-detail-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setSelectedAnnouncement(null);
-          }}
+      <AnnouncementDetailDialog
+        announcement={selectedAnnouncement}
+        onClose={() => setSelectedAnnouncement(null)}
+      />
+    </div>
+  );
+}
+
+function AnnouncementDetailDialog({
+  announcement,
+  onClose,
+}: {
+  announcement: Announcement | null;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!announcement) return;
+
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape") onClose();
+    }
+
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [announcement, onClose]);
+
+  if (!announcement) return null;
+
+  return (
+    <div
+      className="announcement-detail-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        className="announcement-detail-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="announcement-detail-title"
+      >
+        <button
+          className="icon-button announcement-detail-close"
+          type="button"
+          aria-label="Tutup pengumuman"
+          onClick={onClose}
         >
-          <section
-            className="announcement-detail-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="announcement-detail-title"
-          >
-            <button
-              className="icon-button announcement-detail-close"
-              type="button"
-              aria-label="Tutup pengumuman"
-              onClick={() => setSelectedAnnouncement(null)}
-            >
-              <X size={19} />
-            </button>
-            <div className="announcement-detail-meta">
-              <span className="announcement-detail-category">{selectedAnnouncement.category}</span>
-              <span>{formatDate(selectedAnnouncement.published_at)}</span>
-              {selectedAnnouncement.is_pinned && <span className="pinned-tag">PENTING</span>}
-            </div>
-            <h2 id="announcement-detail-title">{selectedAnnouncement.title}</h2>
-            <p className="announcement-detail-body">{selectedAnnouncement.body}</p>
-            {selectedAnnouncement.image_url && (
-              <div className="announcement-detail-media">
-                <img src={selectedAnnouncement.image_url} alt={selectedAnnouncement.title} />
-                <a
-                  className="announcement-download"
-                  href={selectedAnnouncement.image_path
-                    ? getAnnouncementImageDownloadUrl(selectedAnnouncement.image_path)
-                    : selectedAnnouncement.image_url}
-                  download
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <Download size={15} /> Unduh gambar
-                </a>
-              </div>
-            )}
-            {selectedAnnouncement.attachment_url && (
-              <a
-                className="announcement-download"
-                href={selectedAnnouncement.attachment_path
-                  ? getAnnouncementFileDownloadUrl(selectedAnnouncement.attachment_path)
-                  : selectedAnnouncement.attachment_url}
-                download={selectedAnnouncement.attachment_name || true}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <FileText size={15} />
-                Unduh {selectedAnnouncement.attachment_name || "lampiran PDF"}
-              </a>
-            )}
-          </section>
+          <X size={19} />
+        </button>
+        <div className="announcement-detail-meta">
+          <span className="announcement-detail-category">{announcement.category}</span>
+          <span>{formatDate(announcement.published_at)}</span>
+          {announcement.is_pinned && <span className="pinned-tag">PENTING</span>}
         </div>
-      )}
+        <h2 id="announcement-detail-title">{announcement.title}</h2>
+        <p className="announcement-detail-body">{announcement.body}</p>
+        {announcement.image_url && (
+          <div className="announcement-detail-media">
+            <img src={announcement.image_url} alt={announcement.title} />
+            <a
+              className="announcement-download"
+              href={announcement.image_path
+                ? getAnnouncementImageDownloadUrl(announcement.image_path)
+                : announcement.image_url}
+              download
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Download size={15} /> Unduh gambar
+            </a>
+          </div>
+        )}
+        {announcement.attachment_url && (
+          <a
+            className="announcement-download"
+            href={announcement.attachment_path
+              ? getAnnouncementFileDownloadUrl(announcement.attachment_path)
+              : announcement.attachment_url}
+            download={announcement.attachment_name || true}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <FileText size={15} />
+            Unduh {announcement.attachment_name || "lampiran PDF"}
+          </a>
+        )}
+      </section>
     </div>
   );
 }
@@ -1817,6 +1832,7 @@ function AnnouncementManager({
   const [successMessage, setSuccessMessage] = useState("");
   const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null);
+  const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
   const today = new Date();
   const todayInputValue = [
     today.getFullYear(),
@@ -2104,17 +2120,37 @@ function AnnouncementManager({
         <div className="announcement-list">
           {announcements.map((item, index) => (
             <article className="announcement-item" key={item.id}>
-              <div className={`announcement-date ${index === 0 ? "date-highlight" : ""}`}>
-                <strong>{new Date(`${item.published_at}T00:00:00`).getDate()}</strong>
-                <span>{new Intl.DateTimeFormat("id-ID", { month: "short" }).format(new Date(`${item.published_at}T00:00:00`))}</span>
-              </div>
-              {item.image_url && <img className="announcement-image" src={item.image_url} alt="" loading="lazy" />}
-              <div className="announcement-copy">
-                <div className="announcement-meta"><span className="category-dot" />{item.category}{item.is_pinned && <span className="pinned-tag">PENTING</span>}</div>
-                <h3>{item.title}</h3>
-                <p>{item.body}</p>
-                {item.attachment_url && <a className="announcement-attachment" href={item.attachment_url} target="_blank" rel="noopener noreferrer"><FileText size={13} />{item.attachment_name || "Buka lampiran PDF"}</a>}
-              </div>
+              <button
+                className="announcement-item-open"
+                type="button"
+                aria-label={`Buka pengumuman: ${item.title}`}
+                onClick={() => setSelectedAnnouncement(item)}
+              >
+                <div className={`announcement-date ${index === 0 ? "date-highlight" : ""}`}>
+                  <strong>{new Date(`${item.published_at}T00:00:00`).getDate()}</strong>
+                  <span>{new Intl.DateTimeFormat("id-ID", { month: "short" }).format(new Date(`${item.published_at}T00:00:00`))}</span>
+                </div>
+                {item.image_url && <img className="announcement-image" src={item.image_url} alt="" loading="lazy" />}
+                <div className="announcement-copy">
+                  <div className="announcement-meta"><span className="category-dot" />{item.category}{item.is_pinned && <span className="pinned-tag">PENTING</span>}</div>
+                  <h3>{item.title}</h3>
+                  <p>{item.body}</p>
+                </div>
+                <ChevronRight size={17} className="announcement-chevron" />
+              </button>
+              {item.attachment_url && (
+                <a
+                  className="announcement-attachment"
+                  href={item.attachment_path
+                    ? getAnnouncementFileDownloadUrl(item.attachment_path)
+                    : item.attachment_url}
+                  download={item.attachment_name || true}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <FileText size={13} />{item.attachment_name || "Unduh lampiran"}
+                </a>
+              )}
               {canManage && (
                 <div className="announcement-item-actions">
                   <button
@@ -2137,6 +2173,11 @@ function AnnouncementManager({
           {!loading && announcements.length === 0 && <EmptyState label="Belum ada pengumuman." />}
         </div>
       </section>
+
+      <AnnouncementDetailDialog
+        announcement={selectedAnnouncement}
+        onClose={() => setSelectedAnnouncement(null)}
+      />
 
       {deleteTarget && (
         <div className="announcement-confirm" role="alertdialog" aria-labelledby="delete-announcement-title">
