@@ -628,17 +628,10 @@ function App() {
 
   function chooseModule(label: string) {
     if (
-      label === "Absensi" &&
-      !isVillageApparatusRole(authRole) &&
-      authRole !== "admin" &&
-      authRole !== "superadmin"
-    ) {
-      return;
-    }
-    if (
       label !== "Beranda" &&
       label !== "Pengguna" &&
       label !== "Pengaturan" &&
+      label !== "Absensi" &&
       rolePermissions[label] === false
     ) {
       return;
@@ -1283,8 +1276,8 @@ function AttendanceManager({
       {!user ? (
         <section className="attendance-panel attendance-login-panel">
           <span className="attendance-icon"><ShieldCheck size={23} /></span>
-          <h2>Masuk untuk melakukan absensi</h2>
-          <p>Hanya role perangkat desa yang dapat mencatat kehadiran.</p>
+          <h2>Masuk diperlukan</h2>
+          <p>Silakan masuk dengan akun perangkat desa untuk mencatat kehadiran.</p>
           <button className="attendance-primary-button" onClick={onLogin}>
             Masuk <ArrowRight size={15} />
           </button>
